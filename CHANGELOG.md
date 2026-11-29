@@ -9,6 +9,10 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+### Fixed
+- **Wunschlieder liefen doppelt (oder dreifach):** Mit Vorspann antwortet der FPP auf den Playlist-Start erst, wenn der Vorspann klingt – oft nach 8 Sekunden und mehr. Die App hielt das für einen Fehlstart, obwohl das Lied lief, und startete es danach erneut. Jetzt wartet sie bis zu 30 Sekunden, fragt nach einem Fehler beim FPP nach, ob die Playlist trotzdem läuft, und nutzt den Ersatzweg über die Befehls-API nur dann (dieser schickte bisher den Playlist-Namen falsch mit und schlug immer fehl).
+- **Kein Doppelstart mehr zwischen Wunsch und Statusabfrage:** Solange ein Wunsch gestartet wird, startet die Statusabfrage keinen zweiten, löscht die temporäre Playlist nicht und wertet ein kurzes „idle“ direkt nach dem Start nicht als Liedende. Meldet der FPP zwischen zwei Einträgen keinen Playlist-Namen, gilt der Wunsch nicht mehr als unterbrochen.
+
 ---
 
 ## [1.11.0] - 2026-11-25

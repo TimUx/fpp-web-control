@@ -137,6 +137,9 @@ POLL_INTERVAL_SECONDS = max(5, int(_cfg("fppPollIntervalMs", "FPP_POLL_INTERVAL_
 # (locks, queue, speaker button) follows FPP without a long delay.
 ACTIVE_POLL_INTERVAL_SECONDS = min(5, POLL_INTERVAL_SECONDS)
 REQUEST_TIMEOUT = 8
+# After a wish was started FPP may report "idle" for a moment; until then that
+# does not count as "the wish is over".
+WISH_START_GRACE_SECONDS = 15
 # Scheduled shows, e.g. "17:00=playlist2,19:00=playlist1" (or a JSON list in
 # config.json). Empty = built-in default (17:00 playlist 2, 18-21:00 playlist 1).
 SHOW_SCHEDULE_RAW = _cfg("showSchedule", "FPP_SHOW_SCHEDULE", "")
@@ -413,6 +416,11 @@ state_lock = threading.RLock()
 state: Dict[str, Any] = {
     "queue": [],
     "current_request": None,
+    # A wish is being started right now (by a request or the status worker):
+    # nobody else starts one meanwhile, or the same song would play twice.
+    "wish_starting": False,
+    # When the current wish was started: FPP may still say "idle" for a moment.
+    "wish_started_at": 0.0,
     "scheduled_show_active": False,
     "last_status": {},
     "next_show": None,
@@ -1368,12 +1376,39 @@ def code_display_worker():
         time.sleep(CODE_DISPLAY_POLL_SECONDS)
 
 
+# FPP answers a playlist start only once the first entry plays (with audio
+# that can take several seconds, more than REQUEST_TIMEOUT).
+START_PLAYLIST_TIMEOUT = (3, 30)
+START_VERIFY_SECONDS = 12
+
+
+def playlist_is_running(name: str) -> bool:
+    """True if FPP reports this playlist as playing (False if it can't be asked)."""
+    try:
+        status = fetch_fpp_status()
+    except Exception:  # noqa: BLE001 - status unavailable counts as "not seen"
+        return False
+    return bool(status.get("is_running")) and status.get("playlist_name") == normalize(name)
+
+
+def _started_anyway(name: str) -> bool:
+    """After a failed or timed-out start: did FPP start the playlist after all?"""
+    deadline = time.monotonic() + START_VERIFY_SECONDS
+    while True:
+        if playlist_is_running(name):
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(1.5)
+
+
 def start_playlist(name: str) -> None:
     """Start a playlist using documented FPP endpoints.
 
     Preferred path is the documented ``GET /api/playlist/:PlaylistName/start``.
-    For older command-driven flows, fall back to the command API using
-    ``Start Playlist`` as described in the commands list.
+    If that fails, FPP is asked whether the playlist runs anyway (a slow
+    answer is not a failed start: starting it again would play it twice).
+    Only if it does not, the command API (``Start Playlist``) is tried.
     """
 
     # The matrix belongs to the show now: take the access code off first.
@@ -1387,24 +1422,31 @@ def start_playlist(name: str) -> None:
     # Documented playlist start endpoint.
     try:
         resp = requests.get(
-            f"{FPP_BASE_URL}/api/playlist/{playlist_slug}/start", timeout=REQUEST_TIMEOUT
+            f"{FPP_BASE_URL}/api/playlist/{playlist_slug}/start", timeout=START_PLAYLIST_TIMEOUT
         )
         resp.raise_for_status()
         return
     except requests.RequestException as exc:
         errors.append(str(exc))
+
+    if _started_anyway(name):
+        logger.info("Playlist '%s' runs although its start answered with: %s", name, errors[0])
+        return
 
     # Fallback via command API.
     try:
         resp = requests.post(
-            f"{FPP_BASE_URL}/api/command/Start%20Playlist/{playlist_slug}",
-            timeout=REQUEST_TIMEOUT,
+            f"{FPP_BASE_URL}/api/command",
+            json={"command": "Start Playlist", "args": [name]},
+            timeout=START_PLAYLIST_TIMEOUT,
         )
         resp.raise_for_status()
         return
     except requests.RequestException as exc:
         errors.append(str(exc))
 
+    if _started_anyway(name):
+        return
     raise requests.RequestException("; ".join(errors))
 
 
@@ -2033,8 +2075,17 @@ def status_worker():
 
             playlist_match_requests = normalize(PLAYLIST_REQUESTS) == status.get("playlist_name")
             playlist_match_temp = normalize("__wish_single__") == status.get("playlist_name")
+            starting = state.get("wish_starting") or (
+                current_request is not None
+                and not status.get("is_running")
+                and time.monotonic() - state.get("wish_started_at", 0.0) < WISH_START_GRACE_SECONDS
+            )
 
-            if status.get("is_running"):
+            if starting:
+                # A wish is being started, or FPP has not reported it yet:
+                # decide nothing now (it would end or restart the wish).
+                pass
+            elif status.get("is_running"):
                 # A show started directly at FPP gets the show volume too, and
                 # a new period applies from the next song on (never mid-song).
                 target = show_volume()
@@ -2052,8 +2103,13 @@ def status_worker():
                 if scheduled_active and (playlist_match_requests or playlist_match_temp):
                     # Unexpected playlist; mark for restart after schedule.
                     state["current_request"] = None
-                if current_request and not (playlist_match_requests or playlist_match_temp):
-                    # request was interrupted
+                if (
+                    current_request
+                    and status.get("playlist_name")
+                    and not (playlist_match_requests or playlist_match_temp)
+                ):
+                    # Another playlist runs: the request was interrupted. (No
+                    # name at all is a moment between two entries, not that.)
                     state["current_request"] = None
             else:
                 delete_temp = True
@@ -2096,13 +2152,23 @@ def status_worker():
         elif action == "resume_background":
             resume_background_effect()
         elif action == "start_entry" and entry_to_start:
-            try:
-                start_request_song(entry_to_start)
-                with state_lock:
-                    state["current_request"] = entry_to_start
-            except requests.RequestException:
-                with state_lock:
-                    state["current_request"] = None
+            with state_lock:
+                claimed = not state.get("wish_starting") and state.get("current_request") is None
+                if claimed:
+                    state["wish_starting"] = True
+            if claimed:
+                try:
+                    start_request_song(entry_to_start)
+                    with state_lock:
+                        state["current_request"] = entry_to_start
+                        state["wish_started_at"] = time.monotonic()
+                except requests.RequestException as exc:
+                    logger.warning("Wish '%s' could not be started: %s", entry_to_start.get("title"), exc)
+                    with state_lock:
+                        state["current_request"] = None
+                finally:
+                    with state_lock:
+                        state["wish_starting"] = False
 
         with state_lock:
             active = bool(status.get("is_running") or state["queue"] or state.get("current_request"))
@@ -2766,7 +2832,14 @@ def api_requests():
 
         queue.append(entry)
         position = len(queue)
-        should_start = position == 1 and not state.get("scheduled_show_active", False)
+        should_start = (
+            position == 1
+            and not state.get("scheduled_show_active", False)
+            and not state.get("wish_starting")
+            and state.get("current_request") is None
+        )
+        if should_start:
+            state["wish_starting"] = True
     
     # Log song request to statistics
     log_song_request(title, duration)
@@ -2791,10 +2864,14 @@ def api_requests():
             start_request_song(entry)
             with state_lock:
                 state["current_request"] = entry
+                state["wish_started_at"] = time.monotonic()
             wake_status_worker()
         except requests.RequestException as exc:
             logger.warning("Wish could not be started: %s", exc)
             return jsonify({"ok": False, "message": t("wish.startFailed")}), 502
+        finally:
+            with state_lock:
+                state["wish_starting"] = False
     
     return jsonify({"ok": True, "position": position, "message": t("wish.added", title=title)})
 
