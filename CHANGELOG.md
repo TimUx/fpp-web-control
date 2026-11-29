@@ -11,6 +11,15 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ---
 
+## [1.11.2] - 2026-11-29
+
+### Changed
+- **Weniger Aufrufe am FPP** (während einer Show etwa 15–20 statt 60 pro Minute):
+  - Statusabfrage und Anzeige des Tagescodes teilen sich eine Statusantwort, statt den FPP beide getrennt zu fragen.
+  - Während ein Lied läuft, fragt die Code-Anzeige erst 4 Sekunden vor dessen Ende wieder im 1,5-Sekunden-Takt nach. Der Code erscheint in der Pause danach genauso schnell wie bisher.
+  - Die temporäre Wunsch-Playlist wird einmal nach dem Wunsch gelöscht, nicht mehr bei jeder Statusabfrage im Leerlauf. Sie wird auch nicht mehr gelöscht, während ein neuer Wunsch sie gerade anlegt.
+  - Ob das FalconBeat-Plugin am FPP installiert und aktiv ist, fragt die App alle 2 Minuten statt alle 30 Sekunden ab (den FalconBeat-Server selbst weiterhin alle 30 Sekunden).
+
 ## [1.11.1] - 2026-11-29
 
 ### Fixed

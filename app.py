@@ -170,6 +170,9 @@ FALCONBEAT_SERVER_URL = str(_cfg("falconbeatServerUrl", "FALCONBEAT_SERVER_URL",
 FALCONBEAT_CLIENT_BASE = str(_cfg("falconbeatClientBase", "FALCONBEAT_CLIENT_BASE", "/falconbeat")).strip()
 FALCONBEAT_PLUGIN_NAME = "fpp-plugin-FalconBeat"
 FALCONBEAT_CHECK_INTERVAL_SECONDS = 30
+# The plugin at FPP rarely changes: ask FPP only this often (the FalconBeat
+# server itself is still checked every FALCONBEAT_CHECK_INTERVAL_SECONDS).
+FALCONBEAT_PLUGIN_CHECK_SECONDS = 120
 SONG_CACHE_TTL_SECONDS = 60
 # Fairness: how many wishes one device may have waiting, and how long the
 # queue may get in total (0 = unlimited).
@@ -419,6 +422,8 @@ state: Dict[str, Any] = {
     # A wish is being started right now (by a request or the status worker):
     # nobody else starts one meanwhile, or the same song would play twice.
     "wish_starting": False,
+    # The temporary wish playlist may exist at FPP (unknown at start: clean up once).
+    "temp_playlist_exists": True,
     # When the current wish was started: FPP may still say "idle" for a moment.
     "wish_started_at": 0.0,
     "scheduled_show_active": False,
@@ -1267,8 +1272,33 @@ def _fetch_status_payload() -> Dict[str, Any]:
     raise error
 
 
-def fetch_fpp_status() -> Dict[str, Any]:
-    payload = _fetch_status_payload()
+# One status answer serves every thread that asks shortly after (the status
+# worker and the code display poll the same endpoint).
+_status_cache_lock = threading.Lock()
+_status_cache: Dict[str, Any] = {"at": 0.0, "value": None}
+
+
+def invalidate_status_cache() -> None:
+    """Something was just started or stopped: the next caller asks FPP again."""
+    with _status_cache_lock:
+        _status_cache["value"] = None
+
+
+def fetch_fpp_status(max_age: float = 0.0) -> Dict[str, Any]:
+    """FPP's status; with ``max_age`` an answer at most that old is reused."""
+    if max_age > 0:
+        with _status_cache_lock:
+            cached = _status_cache["value"]
+            if cached is not None and time.monotonic() - _status_cache["at"] <= max_age:
+                return dict(cached)
+    status = _parse_fpp_status(_fetch_status_payload())
+    with _status_cache_lock:
+        _status_cache["value"] = status
+        _status_cache["at"] = time.monotonic()
+    return dict(status)
+
+
+def _parse_fpp_status(payload: Dict[str, Any]) -> Dict[str, Any]:
     name = normalize(payload.get("status_name") or payload.get("status") or "")
     playlist_raw = extract_playlist_name(payload)
     playlist_name = normalize(playlist_raw)
@@ -1297,6 +1327,11 @@ if DAILY_CODE_ENABLED:
     )
 
 CODE_DISPLAY_POLL_SECONDS = 1.5      # how quickly the end/start of a song is noticed
+# While a song plays (code hidden anyway) only ask again shortly before its end.
+CODE_DISPLAY_NEAR_END_SECONDS = 4
+CODE_DISPLAY_MAX_SLEEP_SECONDS = 15
+# A status answer this young is good enough for another thread.
+STATUS_SHARE_SECONDS = 1.0
 CODE_DISPLAY_REFRESH_SECONDS = 30    # re-send the picture (e.g. after an fppd restart)
 CODE_DISPLAY_SUPPRESS_SECONDS = 8    # after starting a playlist, until FPP reports "playing"
 _code_display_lock = threading.Lock()
@@ -1357,12 +1392,16 @@ def code_display_worker():
             time.sleep(20)
             continue
         try:
-            status = fetch_fpp_status()
+            status = fetch_fpp_status(max_age=STATUS_SHARE_SECONDS)
             if status.get("is_idle"):
                 _show_code_display(daily_code())
             else:
                 hide_code_display(suppress_seconds=0)
             failures = 0
+            remaining = status.get("seconds_remaining")
+            if status.get("is_running") and isinstance(remaining, int) and remaining > CODE_DISPLAY_NEAR_END_SECONDS:
+                time.sleep(min(CODE_DISPLAY_MAX_SLEEP_SECONDS, remaining - CODE_DISPLAY_NEAR_END_SECONDS))
+                continue
         except (requests.RequestException, ValueError) as exc:
             failures += 1
             if failures in (1, 20) or failures % 400 == 0:
@@ -1412,6 +1451,7 @@ def start_playlist(name: str) -> None:
     """
 
     # The matrix belongs to the show now: take the access code off first.
+    invalidate_status_cache()
     cancel_wish_title()
     hide_code_display()
     set_fpp_volume(show_volume(), "show")
@@ -1465,6 +1505,7 @@ def stop_effects_and_blackout() -> None:
         requests.get(f"{FPP_BASE_URL}/api/playlists/stop", timeout=REQUEST_TIMEOUT)
     except requests.RequestException:
         pass
+    invalidate_status_cache()
 
 
 def set_fpp_volume(volume: Optional[int], phase: str, song: Optional[str] = None) -> None:
@@ -1693,6 +1734,26 @@ def build_single_song_playlist(entry: Dict[str, Any]) -> str:
     """
 
     temp_name = "__wish_single__"
+    with _temp_playlist_lock:
+        _build_single_song_playlist(temp_name, entry)
+    return temp_name
+
+
+# Held while the temporary wish playlist is written or removed, so the status
+# worker never deletes a playlist a new wish is just creating.
+_temp_playlist_lock = threading.Lock()
+
+
+def delete_finished_wish_playlist() -> None:
+    with _temp_playlist_lock:
+        with state_lock:
+            if state.get("wish_starting"):
+                state["temp_playlist_exists"] = True  # try again after this start
+                return
+        delete_playlist("__wish_single__")
+
+
+def _build_single_song_playlist(temp_name: str, entry: Dict[str, Any]) -> None:
     delete_playlist(temp_name)
 
     seq = entry.get("sequenceName") or entry.get("sequence")
@@ -1721,11 +1782,12 @@ def build_single_song_playlist(entry: Dict[str, Any]) -> str:
     }
 
     slug = requests.utils.quote(temp_name, safe="")
+    with state_lock:
+        state["temp_playlist_exists"] = True
     resp = requests.post(
         f"{FPP_BASE_URL}/api/playlist/{slug}", json=body, timeout=REQUEST_TIMEOUT
     )
     resp.raise_for_status()
-    return temp_name
 
 
 def start_request_song(entry: Dict[str, Any]) -> None:
@@ -2035,7 +2097,7 @@ def status_worker():
     while True:
         expire_test_mode()
         try:
-            status = fetch_fpp_status()
+            status = fetch_fpp_status(max_age=STATUS_SHARE_SECONDS)
         except Exception:
             with state_lock:
                 state["fpp_reachable"] = False
@@ -2112,7 +2174,9 @@ def status_worker():
                     # name at all is a moment between two entries, not that.)
                     state["current_request"] = None
             else:
-                delete_temp = True
+                # Only once after a wish, not on every poll.
+                delete_temp = bool(state.get("temp_playlist_exists"))
+                state["temp_playlist_exists"] = False
                 # No playlist running: advance queue or resume after schedule.
                 if quiet_now():
                     # No new wishes outside the show times; whatever ran is over.
@@ -2145,7 +2209,7 @@ def status_worker():
 
         # Execute slow operations outside the lock to avoid blocking /api/state.
         if delete_temp:
-            delete_playlist("__wish_single__")
+            delete_finished_wish_playlist()
 
         if action == "show_volume":
             set_fpp_volume(show_volume(), "show", volume_song)
@@ -3185,6 +3249,29 @@ def _falconbeat_plugin_setting(name: str) -> str:
     return str(data.get(name, "")) if isinstance(data, dict) else ""
 
 
+_falconbeat_plugin_cache: Dict[str, Any] = {"at": 0.0, "value": None}
+
+
+def _falconbeat_plugin_info() -> Dict[str, Any]:
+    """Whether the plugin is installed and enabled at FPP (cached)."""
+    cached = _falconbeat_plugin_cache
+    if cached["value"] is not None and time.monotonic() - cached["at"] < FALCONBEAT_PLUGIN_CHECK_SECONDS:
+        return cached["value"]
+    info = {"installed": False, "enabled": False, "server_url": ""}
+    resp = requests.get(f"{FPP_BASE_URL}/api/plugin", timeout=REQUEST_TIMEOUT)
+    resp.raise_for_status()
+    plugins = resp.json()
+    names = {normalize(p) for p in plugins} if isinstance(plugins, list) else set()
+    info["installed"] = normalize(FALCONBEAT_PLUGIN_NAME) in names
+    if info["installed"]:
+        info["enabled"] = _parse_bool(_falconbeat_plugin_setting("enabled"), False)
+        if info["enabled"] and not _normalize_server_url(FALCONBEAT_SERVER_URL):
+            info["server_url"] = _normalize_server_url(_falconbeat_plugin_setting("serverAddr"))
+    cached["value"] = info
+    cached["at"] = time.monotonic()
+    return info
+
+
 def check_falconbeat() -> Dict[str, Any]:
     """Detect whether synced audio can be offered.
 
@@ -3200,18 +3287,13 @@ def check_falconbeat() -> Dict[str, Any]:
     if FALCONBEAT_MODE == "on":
         result["installed"] = result["enabled"] = True
     else:
-        resp = requests.get(f"{FPP_BASE_URL}/api/plugin", timeout=REQUEST_TIMEOUT)
-        resp.raise_for_status()
-        plugins = resp.json()
-        names = {normalize(p) for p in plugins} if isinstance(plugins, list) else set()
-        result["installed"] = normalize(FALCONBEAT_PLUGIN_NAME) in names
-        if not result["installed"]:
-            return result
-        result["enabled"] = _parse_bool(_falconbeat_plugin_setting("enabled"), False)
+        plugin = _falconbeat_plugin_info()
+        result["installed"] = plugin["installed"]
+        result["enabled"] = plugin["enabled"]
         if not result["enabled"]:
             return result
         if not server_url:
-            server_url = _normalize_server_url(_falconbeat_plugin_setting("serverAddr"))
+            server_url = plugin["server_url"]
 
     if not server_url:
         return result
