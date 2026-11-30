@@ -9,6 +9,10 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+---
+
+## [1.11.3] - 2026-11-30
+
 ### Changed
 - **Keine FPP-Einstellungs-Backups mehr durch Wünsche:** Jedes Anlegen und Löschen der temporären Wunsch-Playlist über `/api/playlist` ließ den FPP ein komplettes Backup (rund 400 kB) auf die SD-Karte schreiben und verzögerte den Start. Die App schreibt und löscht die Playlist jetzt über die Datei-Schnittstelle (`/api/file/playlists`); der bisherige Weg bleibt als Rückfall.
 
