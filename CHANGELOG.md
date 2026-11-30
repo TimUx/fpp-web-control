@@ -9,6 +9,9 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+### Fixed
+- **Wunschtitel startet mit dem Vorspann statt in dessen Mitte:** Der FPP beantwortet den Playlist-Start erst 6–8 Sekunden später, die Laufschrift begann deshalb mitten im Vorspann und lief bis zu 4 Sekunden ins Lied hinein. Jetzt stößt die App sie unmittelbar vor dem Playlist-Start an. Sie hat so mehr Zeit (läuft langsamer), endet vor dem Lied, und der FPP muss den Text nicht mehr während des laufenden Vorspanns zeichnen.
+
 ---
 
 ## [1.11.2] - 2026-11-29

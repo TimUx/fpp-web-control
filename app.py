@@ -11,7 +11,7 @@ from datetime import datetime as dt_datetime
 from datetime import timedelta as dt_timedelta
 from datetime import time as dt_time
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Callable, Any, Dict, List, Optional
 
 import requests
 from flask import Flask, Response, jsonify, redirect, request, send_from_directory, g
@@ -277,6 +277,10 @@ WISH_TITLE_COLOR = parse_color(_wish_title_color_raw, CODE_MATRIX_COLOR) if _wis
 WISH_TITLE_RENDERER = "app" if str(_cfg("wishTitleRenderer", "FPP_WISH_TITLE_RENDERER", "fpp")).strip().lower() == "app" else "fpp"
 WISH_TITLE_FONT = str(_cfg("wishTitleFont", "FPP_WISH_TITLE_FONT", "")).strip() or NATIVE_TEXT_FONT
 WISH_TITLE_DEFAULT_SECONDS = 8   # lead-in length when FPP cannot tell it
+# From the start command until a lead-in with audio plays (measured on a
+# BeagleBone with FPP 10: 1.7-2.0 s). The title starts with the command.
+WISH_TITLE_START_LEAD_SECONDS = 1.5
+WISH_TITLE_STARTED_TIMEOUT_SECONDS = 2.0
 WISH_TITLE_END_MARGIN_SECONDS = 0.6  # the matrix is free again this long before the song
 ACCESS_REQUIRED = bool(ACCESS_CODE) or DAILY_CODE_ENABLED
 # Wrong codes per client before it has to wait.
@@ -1441,13 +1445,15 @@ def _started_anyway(name: str) -> bool:
         time.sleep(1.5)
 
 
-def start_playlist(name: str) -> None:
+def start_playlist(name: str, before_start: Optional[Callable[[], None]] = None) -> None:
     """Start a playlist using documented FPP endpoints.
 
     Preferred path is the documented ``GET /api/playlist/:PlaylistName/start``.
     If that fails, FPP is asked whether the playlist runs anyway (a slow
     answer is not a failed start: starting it again would play it twice).
     Only if it does not, the command API (``Start Playlist``) is tried.
+
+    ``before_start`` runs right before FPP is told to start.
     """
 
     # The matrix belongs to the show now: take the access code off first.
@@ -1458,6 +1464,9 @@ def start_playlist(name: str) -> None:
 
     playlist_slug = requests.utils.quote(name, safe="")
     errors: List[str] = []
+
+    if before_start is not None:
+        before_start()
 
     # Documented playlist start endpoint.
     try:
@@ -1679,8 +1688,9 @@ def cancel_wish_title() -> None:
 def show_wish_title(title: str, seconds: float) -> None:
     """Run the title of a wish across the matrix for the length of the lead-in.
 
-    Returns at once; the text is drawn by a background thread and ends on its
-    own, a little before the song starts, or as soon as it is cancelled.
+    Returns once the text runs (or after a short wait); it is drawn by a
+    background thread and ends on its own, a little before the song starts,
+    or as soon as it is cancelled.
     """
     if code_matrix is None or not WISH_TITLE_ON_MATRIX or not _clean_text(title):
         return
@@ -1691,6 +1701,7 @@ def show_wish_title(title: str, seconds: float) -> None:
         _wish_title["token"] += 1
         token = _wish_title["token"]
         previous = _wish_title["thread"]
+    running = threading.Event()
 
     def run() -> None:
         # A cancelled text gives the matrix back when it ends: let it finish
@@ -1703,6 +1714,7 @@ def show_wish_title(title: str, seconds: float) -> None:
                 try:
                     speed = code_matrix.scroll_native(
                         title, duration, color=WISH_TITLE_COLOR, font=WISH_TITLE_FONT, should_stop=stop,
+                        on_started=running.set,
                     )
                     logger.info("Wish title on the matrix (drawn by FPP): '%s', %d px/s for %.1fs", title, speed, duration)
                     return
@@ -1710,6 +1722,7 @@ def show_wish_title(title: str, seconds: float) -> None:
                     # Older FPP: draw it from here, as before, from now on.
                     logger.warning("FPP cannot draw the wish title itself (%s); the app draws it.", exc)
                     _wish_title["native"] = False
+            running.set()
             frames = code_matrix.scroll(title, duration, color=WISH_TITLE_COLOR, should_stop=stop)
             logger.info("Wish title on the matrix: '%s', %d frames in %.1fs", title, frames, duration)
         except (requests.RequestException, ValueError) as exc:
@@ -1717,6 +1730,7 @@ def show_wish_title(title: str, seconds: float) -> None:
             with _code_display_lock:
                 _code_display["dirty"] = True  # the overlay may still be on: let the code worker clear it
         finally:
+            running.set()
             with _code_display_lock:
                 _code_display["shown"] = None  # the matrix was overwritten: redraw the code when idle
 
@@ -1724,6 +1738,7 @@ def show_wish_title(title: str, seconds: float) -> None:
     with _wish_title_lock:
         _wish_title["thread"] = thread
     thread.start()
+    running.wait(WISH_TITLE_STARTED_TIMEOUT_SECONDS)
 
 
 def build_single_song_playlist(entry: Dict[str, Any]) -> str:
@@ -1798,11 +1813,20 @@ def start_request_song(entry: Dict[str, Any]) -> None:
 
     if seq or media:
         playlist_name = build_single_song_playlist(entry)
-        # Ask before the start, so the text begins together with the lead-in.
+        # The text starts before the playlist: FPP answers the start only
+        # seconds into the lead-in, and drawing the text then both comes too
+        # late and loads a small FPP while it plays.
         title_seconds = wish_lead_in_seconds() if (media and WISH_TITLE_ON_MATRIX and code_matrix is not None) else 0.0
-        start_playlist(playlist_name)
-        if title_seconds:
-            show_wish_title(entry.get("title") or "", title_seconds)
+        if title_seconds and (wish_lead_in_entry() or {}).get("mediaName"):
+            title_seconds += WISH_TITLE_START_LEAD_SECONDS
+        try:
+            start_playlist(
+                playlist_name,
+                before_start=(lambda: show_wish_title(entry.get("title") or "", title_seconds)) if title_seconds else None,
+            )
+        except requests.RequestException:
+            cancel_wish_title()
+            raise
     else:
         # Fallback: play the full wishlist playlist when sequence/media are missing.
         start_playlist(PLAYLIST_REQUESTS)

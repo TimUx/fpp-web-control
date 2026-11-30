@@ -507,10 +507,11 @@ class CodeMatrix:
         color: Optional[Tuple[int, int, int]] = None,
         font: str = NATIVE_TEXT_FONT,
         should_stop: Optional[Callable[[], bool]] = None,
+        on_started: Optional[Callable[[], None]] = None,
     ) -> int:
         """Let FPP run ``text`` right to left across the model, once, then give
         the model back after ``seconds`` at the latest. Blocks; returns the
-        speed in pixels per second.
+        speed in pixels per second. ``on_started`` is called once it runs.
 
         Raises ``NativeTextUnsupported`` if FPP does not know the effect.
         """
@@ -530,6 +531,8 @@ class CodeMatrix:
             raise NativeTextUnsupported(f"HTTP {resp.status_code}: {resp.text[:120]}")
         resp.raise_for_status()
         started = time.monotonic()
+        if on_started is not None:
+            on_started()
         try:
             while time.monotonic() - started < seconds:
                 if should_stop is not None and should_stop():
