@@ -1618,7 +1618,51 @@ def resume_background_effect() -> None:
     start_background_effect()
 
 
+def _playlist_file_url(name: str) -> str:
+    return f"{FPP_BASE_URL}/api/file/playlists/{requests.utils.quote(name + '.json', safe='')}"
+
+
+def _file_api_ok(resp: requests.Response) -> Dict[str, Any]:
+    """The answer of FPP's file API, or ValueError if it did not succeed."""
+    resp.raise_for_status()
+    answer = resp.json()
+    if not isinstance(answer, dict) or answer.get("status") != "OK":
+        raise ValueError(f"unexpected answer {str(answer)[:120]}")
+    return answer
+
+
+def write_playlist(name: str, body: Dict[str, Any]) -> None:
+    """Write a playlist file at FPP.
+
+    Not with ``/api/playlist``: FPP answers that one only after a full
+    settings backup (about 400 kB to the SD card). It remains the fallback.
+    """
+    data = json.dumps(body).encode("utf-8")
+    try:
+        answer = _file_api_ok(requests.post(
+            _playlist_file_url(name), data=data,
+            headers={"Content-Type": "application/octet-stream"}, timeout=REQUEST_TIMEOUT,
+        ))
+        if _to_int(answer.get("size")) != len(data):
+            raise ValueError(f"{answer.get('size')} of {len(data)} bytes written")
+        return
+    except (requests.RequestException, ValueError) as exc:
+        logger.info("Playlist '%s' not written as a file (%s), using the playlist API.", name, exc)
+    slug = requests.utils.quote(name, safe="")
+    resp = requests.post(f"{FPP_BASE_URL}/api/playlist/{slug}", json=body, timeout=REQUEST_TIMEOUT)
+    resp.raise_for_status()
+
+
 def delete_playlist(name: str) -> None:
+    """Remove a playlist at FPP (as a file: no settings backup, see above)."""
+    try:
+        resp = requests.delete(_playlist_file_url(name), timeout=REQUEST_TIMEOUT)
+        _file_api_ok(resp)
+        return
+    except (requests.RequestException, ValueError):
+        # Already gone, or an FPP without this call: the playlist API does
+        # nothing (and no backup) if there is no such playlist.
+        pass
     slug = requests.utils.quote(name, safe="")
     try:
         requests.delete(f"{FPP_BASE_URL}/api/playlist/{slug}", timeout=REQUEST_TIMEOUT)
@@ -1769,8 +1813,6 @@ def delete_finished_wish_playlist() -> None:
 
 
 def _build_single_song_playlist(temp_name: str, entry: Dict[str, Any]) -> None:
-    delete_playlist(temp_name)
-
     seq = entry.get("sequenceName") or entry.get("sequence")
     media = entry.get("mediaName") or entry.get("media")
     duration = entry.get("duration")
@@ -1790,19 +1832,24 @@ def _build_single_song_playlist(temp_name: str, entry: Dict[str, Any]) -> None:
     if lead_in:
         items.insert(0, lead_in)
 
+    seconds = sum(i["duration"] for i in items if isinstance(i.get("duration"), (int, float)))
     body = {
         "name": temp_name,
+        "version": 4,
+        "leadIn": [],
         "mainPlaylist": items,
-        "playlistInfo": {"total_items": len(items)},
+        "leadOut": [],
+        "playlistInfo": {
+            "total_items": len(items),
+            "total_duration": seconds,
+            "mainPlaylist_items": len(items),
+            "mainPlaylist_duration": seconds,
+        },
     }
 
-    slug = requests.utils.quote(temp_name, safe="")
     with state_lock:
         state["temp_playlist_exists"] = True
-    resp = requests.post(
-        f"{FPP_BASE_URL}/api/playlist/{slug}", json=body, timeout=REQUEST_TIMEOUT
-    )
-    resp.raise_for_status()
+    write_playlist(temp_name, body)
 
 
 def start_request_song(entry: Dict[str, Any]) -> None:
