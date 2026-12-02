@@ -219,12 +219,13 @@ state = {
 |---|---|
 | `GET /api/fppd/status` | Status, laufende Playlist und Sequenz, Restzeit |
 | `GET /api/playlist/<name>` | Einträge einer Playlist (Wunschliste, Titel der laufenden Show) |
-| `GET /api/playlist/<name>/start` | Playlist starten; Ausweichweg `POST /api/command/Start Playlist/<name>` |
+| `POST /api/playlist/<name>/start` (FPP vor 10.3: `GET`) | Playlist starten; Ausweichweg Befehl `Start Playlist` |
 | `POST /api/playlist/__wish_single__`, `DELETE …` | Temporäre Playlist für einen Wunsch anlegen und entfernen |
-| `GET /api/command/Effects Stop`, `Stop Now`, `Outputs Off`, `GET /api/playlists/stop` | Vor einem Start alles anhalten |
-| `GET /api/command/FSEQ Effect Start/<name>/true/true` (loop, bg), `FSEQ Effect Stop/<name>` | Hintergrund-Effekt (Sequenz `<name>.fseq`) |
+| `POST /api/command` `{"command": …, "args": […]}` | Alle FPP-Befehle (FPP 11 lehnt Befehle per `GET` ab) |
+| Befehle `Effects Stop`, `Stop Now`, `Outputs Off` | Vor einem Start alles anhalten (`Stop Now` beendet auch die Playlist) |
+| Befehle `FSEQ Effect Start` `[<name>, true, true]` (loop, bg), `FSEQ Effect Stop` `[<name>]` | Hintergrund-Effekt (Sequenz `<name>.fseq`) |
 | `GET /api/fppd/effects` | Läuft der Hintergrund-Effekt wirklich (`runningEffects`)? |
-| `POST /api/system/volume` `{"volume": N}` | Lautstärke beim Start einer Show/eines Wunschs und danach (`FPP_SHOW_VOLUME`, `FPP_IDLE_VOLUME`) |
+| Befehl `Volume Set` `[N]` | Lautstärke beim Start einer Show/eines Wunschs und danach (`FPP_SHOW_VOLUME`, `FPP_IDLE_VOLUME`) |
 | `GET /api/plugin`, `GET /api/plugin/fpp-plugin-FalconBeat/settings/<name>` | FalconBeat-Plugin erkennen (`enabled`, `serverAddr`) |
 | `GET /api/overlays/model/<name>` | Beschreibung des Matrix-Modells |
 | `PUT /api/overlays/model/<name>/data`, `/state`, `/fill`, `/pixel` | Tagescode und Wunschtitel zeichnen und wieder entfernen |

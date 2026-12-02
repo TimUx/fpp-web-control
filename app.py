@@ -1448,7 +1448,8 @@ def _started_anyway(name: str) -> bool:
 def start_playlist(name: str, before_start: Optional[Callable[[], None]] = None) -> None:
     """Start a playlist using documented FPP endpoints.
 
-    Preferred path is the documented ``GET /api/playlist/:PlaylistName/start``.
+    Preferred path is the documented ``POST /api/playlist/:PlaylistName/start``
+    (FPP before 10.3 only knows it as GET).
     If that fails, FPP is asked whether the playlist runs anyway (a slow
     answer is not a failed start: starting it again would play it twice).
     Only if it does not, the command API (``Start Playlist``) is tried.
@@ -1470,9 +1471,9 @@ def start_playlist(name: str, before_start: Optional[Callable[[], None]] = None)
 
     # Documented playlist start endpoint.
     try:
-        resp = requests.get(
-            f"{FPP_BASE_URL}/api/playlist/{playlist_slug}/start", timeout=START_PLAYLIST_TIMEOUT
-        )
+        url = f"{FPP_BASE_URL}/api/playlist/{playlist_slug}/start"
+        send = requests.post if fpp_takes_post_starts() else requests.get
+        resp = send(url, timeout=START_PLAYLIST_TIMEOUT)
         resp.raise_for_status()
         return
     except requests.RequestException as exc:
@@ -1504,17 +1505,44 @@ def stop_effects_and_blackout() -> None:
     stop_background_effect()
     with state_lock:
         state["background_owed"] = bool(BACKGROUND_EFFECT)
-    for path in ["Effects%20Stop", "Stop%20Now", "Outputs%20Off"]:
+    # "Stop Now" also ends a running playlist (all /api/playlists/stop does).
+    for command in ["Effects Stop", "Stop Now", "Outputs Off"]:
         try:
-            requests.get(f"{FPP_BASE_URL}/api/command/{path}", timeout=REQUEST_TIMEOUT)
+            fpp_command(command)
         except requests.RequestException:
             continue
-
-    try:
-        requests.get(f"{FPP_BASE_URL}/api/playlists/stop", timeout=REQUEST_TIMEOUT)
-    except requests.RequestException:
-        pass
     invalidate_status_cache()
+
+
+_fpp_post_starts: Dict[str, bool] = {}
+
+
+def fpp_takes_post_starts() -> bool:
+    """FPP 10.3 and newer start playlists by POST (FPP 11 only by POST).
+
+    Older FPP must not get the POST: it may read ``/playlist/<name>/start``
+    as "insert an item into section 'start'". Unknown version = GET.
+    """
+    base = FPP_BASE_URL
+    if base not in _fpp_post_starts:
+        try:
+            resp = requests.get(f"{base}/api/fppd/version", timeout=REQUEST_TIMEOUT)
+            resp.raise_for_status()
+            info = resp.json()
+            version = (int(info.get("majorVersion")), int(info.get("minorVersion")))
+        except (requests.RequestException, ValueError, TypeError, AttributeError):
+            return False
+        _fpp_post_starts[base] = version >= (10, 3)
+    return _fpp_post_starts[base]
+
+
+def fpp_command(command: str, *args: str) -> requests.Response:
+    """Run an FPP command. POST with JSON: FPP 11 refuses state-changing GETs."""
+    return requests.post(
+        f"{FPP_BASE_URL}/api/command",
+        json={"command": command, "args": list(args)},
+        timeout=REQUEST_TIMEOUT,
+    )
 
 
 def set_fpp_volume(volume: Optional[int], phase: str, song: Optional[str] = None) -> None:
@@ -1524,11 +1552,7 @@ def set_fpp_volume(volume: Optional[int], phase: str, song: Optional[str] = None
     try:
         # The command, not /api/system/volume: that one also rewrites FPP's
         # settings file (and a settings backup) on every change.
-        resp = requests.post(
-            f"{FPP_BASE_URL}/api/command",
-            json={"command": "Volume Set", "args": [str(int(volume))]},
-            timeout=REQUEST_TIMEOUT,
-        )
+        resp = fpp_command("Volume Set", str(int(volume)))
         resp.raise_for_status()
     except requests.RequestException as exc:
         logger.warning("Volume could not be set to %s%%: %s", volume, exc)
@@ -1561,12 +1585,8 @@ def background_effect_running() -> Optional[bool]:
 def stop_background_effect() -> None:
     if not BACKGROUND_EFFECT:
         return
-    slug = requests.utils.quote(BACKGROUND_EFFECT, safe="")
     try:
-        requests.get(
-            f"{FPP_BASE_URL}/api/command/FSEQ%20Effect%20Stop/{slug}",
-            timeout=REQUEST_TIMEOUT,
-        )
+        fpp_command("FSEQ Effect Stop", BACKGROUND_EFFECT)
     except requests.RequestException:
         pass
     with state_lock:
@@ -1588,13 +1608,9 @@ def start_background_effect() -> None:
             state["background_owed"] = False
         return
 
-    slug = requests.utils.quote(BACKGROUND_EFFECT, safe="")
     # Argumente: effect / loop / bg (Playlists haben Vorrang vor dem Effekt)
     try:
-        resp = requests.get(
-            f"{FPP_BASE_URL}/api/command/FSEQ%20Effect%20Start/{slug}/true/true",
-            timeout=REQUEST_TIMEOUT,
-        )
+        resp = fpp_command("FSEQ Effect Start", BACKGROUND_EFFECT, "true", "true")
         resp.raise_for_status()
         with state_lock:
             state["background_active"] = True
