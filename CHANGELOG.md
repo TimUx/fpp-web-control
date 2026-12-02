@@ -11,6 +11,13 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ---
 
+## [1.11.4] - 2026-12-02
+
+### Changed
+- **Befehle an den FPP per POST:** Playlist-Start, Stopp und Hintergrund-Effekt gingen bisher per `GET` an den FPP. FPP 10.3 und neuer melden das im Log als veraltet, FPP 11 wird es ablehnen. Die App schickt Befehle jetzt per `POST /api/command` und startet Playlists per `POST /api/playlist/<name>/start` (nur ab FPP 10.3, ältere FPP weiter per `GET`; die App fragt dafür einmal die FPP-Version ab). Den zusätzlichen Aufruf `/api/playlists/stop` gibt es nicht mehr, weil `Stop Now` die Playlist schon beendet.
+
+---
+
 ## [1.11.3] - 2026-11-30
 
 ### Changed
