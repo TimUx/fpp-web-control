@@ -78,6 +78,7 @@ FalconBeat ist optional. Ohne es entfallen der rechte Zweig und der Knopf „Mus
 |---|---|
 | `app.py` | Konfiguration, API, FPP-Anbindung, Warteschlange, Zeitplan, Statistik, Benachrichtigungen, Tagescode |
 | `code_matrix.py` | Zeichnet Ziffern und Laufschrift auf ein FPP-Overlay-Modell; auch als eigenständiges Testwerkzeug |
+| `genres.py` | Genre der Wunschlieder: Klammer in der Note, Genre-Playlists, Tag der Musikdatei, sonst AcoustID-Fingerabdruck oder MusicBrainz-Suche; Ergebnisse in `data/genres.json`, Abfragen in einem eigenen Hintergrund-Thread |
 | `docker-entrypoint.sh` | Erzeugt beim Start `config.js` mit den Einstellungen für den Browser |
 | `i18n.py`, `i18n/*.json` | Übersetzungen für Server und Browser, eine flache JSON-Datei pro Sprache |
 

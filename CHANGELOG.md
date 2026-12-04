@@ -9,6 +9,12 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+### Added
+- **Genre-Filter in der Wunschliste:** Die App ermittelt das Genre jedes Wunschlieds und zeigt über der Liste Filter-Knöpfe (z. B. „Rock & Metal“, „Schlager“, „Pop“), sobald es mindestens zwei Genres gibt. Das Genre steht auch unter jedem Titel. Quelle ist zuerst der Genre-Tag der Musikdatei (über `/api/media/<datei>/meta` des FPP). Fehlt er oder sagt er nichts („Other“), erkennt die App das Lied online: mit `ACOUSTID_API_KEY` am akustischen Fingerabdruck (`fpcalc`, jetzt im Docker-Image), sonst über eine MusicBrainz-Suche nach Interpret und Titel aus Tags, Dateiname oder Note. Die Genres werden auf feste Gruppen abgebildet; „Weihnachtslieder“ gilt nur, wenn nichts anderes bekannt ist. Ergebnisse stehen in `data/genres.json`. Neue Einstellungen `GENRE_DETECTION` (`auto`/`tags`/`off`) und `ACOUSTID_API_KEY`.
+- **Genre aus Note und Playlists:** Vor dem Tag der Musikdatei zählen ein Genre in Klammern in der Note (`Carol of the Bells ( Classic )`) und FPP-Playlists, die nach einem Genre heißen (`Rock`, `Klassik`, `Kids`) und das Lied enthalten. Klammern mit dem Interpreten (`( For King & Country )`) zählen nicht als Genre. Lieder ohne erkanntes Genre stehen unter „Sonstiges“.
+- **Parodien, Cover, traditionelle Lieder:** `( AC/DC Parody )` oder `( Queen Cover )` in der Note ergibt das Genre der Band (MusicBrainz). `( Sophia / Pop )` = Interpret und Genre. Lieder mit „traditional“ als Komponist bei MusicBrainz und Lieder in einer Playlist „Traditionell“ gelten als Weihnachtslieder, egal wer singt. AcoustID bevorzugt die Aufnahme, die zu Dateiname, Note oder Tag passt (statt einer Cover-Version).
+- **Viele Genres:** Die Filter-Knöpfe brechen in mehrere Zeilen um; bei mehr als sechs Genres stehen die größten vorne und der Rest hinter „+N mehr“.
+
 ---
 
 ## [1.11.4] - 2026-12-02

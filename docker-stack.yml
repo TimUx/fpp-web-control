@@ -71,6 +71,8 @@ services:
       MAX_WISHES_PER_DEVICE: "2"
       MAX_QUEUE_LENGTH: "10"
       STATISTICS_RETENTION_DAYS: "0"
+      GENRE_DETECTION: "auto"
+      ACOUSTID_API_KEY: ""
 
       # ── Spenden ────────────────────────────────────────────────────
       DONATION_CAMPAIGN_NAME: ""

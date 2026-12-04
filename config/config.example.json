@@ -29,6 +29,8 @@
   "scheduledShowsEnabled": true,
   "showSchedule": "17:00=playlist2,18:00=playlist1,19:00=playlist1,20:00=playlist1,21:00=playlist1",
   "statisticsRetentionDays": 0,
+  "genreDetection": "auto",
+  "acoustidApiKey": "",
   "maxWishesPerDevice": 2,
   "maxQueueLength": 10,
   "wishLeadInSequence": "",

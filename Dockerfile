@@ -2,11 +2,16 @@ FROM python:3.15-slim
 
 WORKDIR /app
 
+# fpcalc: acoustic fingerprints for the genre recognition (AcoustID)
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libchromaprint-tools \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 # ship all static pages plus the entrypoint and backend
-COPY index.html donation.html statistics.html styles.css app.js falconbeat-audio.js docker-entrypoint.sh app.py code_matrix.py i18n.py ./
+COPY index.html donation.html statistics.html styles.css app.js falconbeat-audio.js docker-entrypoint.sh app.py code_matrix.py genres.py i18n.py ./
 COPY static ./static
 COPY i18n ./i18n
 
