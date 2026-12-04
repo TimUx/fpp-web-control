@@ -11,6 +11,15 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ---
 
+## [1.13.2] - 2026-12-04
+
+### Fixed
+- **Filmmusik am Dateinamen:** „Film“, „Soundtrack“, „Musical“ oder „Disney“ in Titel oder Dateiname ergibt Film & Musical, vor Genre-Playlists, Tag und Online-Erkennung. `Der ewige Kreis` (Datei „…-Original-Film.mp3“) stand bisher unter Jazz, dem Genre der Sängerin.
+- **Weihnachts-Medleys:** Ein Medley mit „Weihnacht“/„Christmas“ in Titel oder Dateiname ist ein Weihnachtslied, auch wenn es in einer Playlist „Kids“ steht.
+- **Parodie einer Band vor Genre-Wörtern:** Eine bei MusicBrainz gefundene Band in `( … Parody )` zählt vor Genre-Wörtern in derselben Klammer und wird jetzt auch nachgeschlagen, wenn die Note ein Genre-Wort enthält. `AC/DC` wird in der Suche richtig maskiert.
+
+---
+
 ## [1.13.1] - 2026-12-04
 
 ### Changed
