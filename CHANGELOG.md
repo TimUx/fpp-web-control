@@ -9,6 +9,10 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+---
+
+## [1.13.1] - 2026-12-04
+
 ### Changed
 - **Genre-Filter als Auswahlfeld:** Statt Knöpfen mit „+N mehr“ steht über der Wunschliste ein Auswahlfeld „Alle Genres“ mit allen gefundenen Genres und der Zahl ihrer Lieder. Es braucht nur eine Zeile, egal wie viele Genres es gibt, und öffnet auf dem Handy die Auswahlliste des Systems.
 
