@@ -18,6 +18,7 @@ from flask import Flask, Response, jsonify, redirect, request, send_from_directo
 
 from code_matrix import NATIVE_TEXT_FONT, CodeMatrix, NativeTextUnsupported, parse_color
 import i18n
+from genres import GROUPS as GENRE_GROUPS, GenreService
 
 try:
     import paho.mqtt.client as mqtt
@@ -469,6 +470,21 @@ if not os.path.exists(STATISTICS_DIR):
 STATISTICS_FILE = os.path.join(STATISTICS_DIR, "statistics.json")
 statistics_lock = threading.RLock()
 CONTROL_FILE = os.path.join(STATISTICS_DIR, "control.json")
+
+# Genre of the wish songs: note of the entry, genre playlists ("Rock"), tag
+# of the audio file; "auto" also recognises the rest online (AcoustID/
+# MusicBrainz), "tags" doesn't; "off" = no genre filter.
+GENRE_DETECTION = str(_cfg("genreDetection", "GENRE_DETECTION", "auto")).strip().lower()
+if GENRE_DETECTION not in ("auto", "tags", "off"):
+    GENRE_DETECTION = "auto"
+ACOUSTID_API_KEY = str(_cfg("acoustidApiKey", "ACOUSTID_API_KEY", "")).strip()
+genre_service = GenreService(
+    lambda: FPP_BASE_URL,
+    os.path.join(STATISTICS_DIR, "genres.json"),
+    mode=GENRE_DETECTION,
+    acoustid_key=ACOUSTID_API_KEY,
+    wish_playlist=PLAYLIST_REQUESTS,
+)
 
 
 def _load_control() -> None:
@@ -2900,7 +2916,12 @@ def wish_counts() -> Dict[str, int]:
 def api_requests_songs():
     try:
         counts = wish_counts()
-        songs = [{**song, "wishes": counts.get(song.get("title"), 0)} for song in fetch_request_songs()]
+        base = fetch_request_songs()
+        genre_service.request(base)
+        songs = [
+            {**song, "wishes": counts.get(song.get("title"), 0), "genre": genre_service.genre_of(song)}
+            for song in base
+        ]
         if SHOW_END_CHECK:
             # Mark songs that would end too late (same rule as for a request).
             busy = busy_seconds()
@@ -3407,7 +3428,19 @@ def falconbeat_worker():
         time.sleep(FALCONBEAT_CHECK_INTERVAL_SECONDS)
 
 
+def genre_prefetch_worker():
+    """Look up the genres right after the start, so the filter is ready for the first visitors."""
+    for _ in range(30):
+        try:
+            genre_service.request(fetch_request_songs())
+            return
+        except requests.RequestException:
+            time.sleep(60)
+
+
 def boot_threads():
+    if GENRE_DETECTION != "off":
+        threading.Thread(target=genre_prefetch_worker, daemon=True, name="genre-prefetch").start()
     threading.Thread(target=status_worker, daemon=True).start()
     threading.Thread(target=scheduler_worker, daemon=True).start()
     if FALCONBEAT_MODE != "off":

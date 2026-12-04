@@ -39,6 +39,7 @@ Weitere Dokumente: [Aus dem Internet erreichbar machen](docs/internet-access.de.
 
 - **Shows starten**: beliebig viele Show-Knöpfe, jeder startet eine FPP-Playlist (z. B. Hauptshow, Kindershow, Retro-Show)
 - **Lieder wünschen**: Liste aus einer FPP-Playlist, Warteschlange mit Platz und geschätzter Wartezeit, eigene Wünsche sind markiert
+- **Nach Genre filtern**: Die App erkennt das Genre jedes Wunschlieds (Tag der Musikdatei, sonst online) und zeigt Filter wie „Rock & Metal“ oder „Schlager“
 - **„Jetzt läuft“**: Titel und Restzeit des aktuellen Lieds stehen oben auf der Seite
 - **Musik auf dem eigenen Gerät**: Ein Knopf spielt die Musik synchron zur Lichtershow im Browser ab (benötigt [FalconBeat](#-musik-auf-dem-besucher-gerät-falconbeat))
 - **Countdown** zur nächsten geplanten Show mit Showart und Uhrzeit
@@ -118,6 +119,26 @@ Ohne `.env` und ohne `config.json` startet der Container mit Standardwerten. Fü
 ### Titel in der Wunschliste
 
 Als Titel wird die **Note** des Eintrags aus dem FPP-Playlist-Editor angezeigt. Ohne Note erscheint der Name der Sequenz ohne Dateiendung.
+
+### Genre-Filter in der Wunschliste
+
+Die App ermittelt das Genre jedes Wunschlieds und zeigt über der Liste Filter-Knöpfe, sobald es mindestens zwei Genres gibt. Passen nicht alle in eine Zeile, brechen sie um; bei mehr als sechs Genres stehen die größten vorne, der Rest hinter „+N mehr“. Die Quellen, in dieser Reihenfolge:
+
+1. **Genre in Klammern in der Note** des Playlist-Eintrags: `Carol of the Bells ( Classic )`, `Christmas Mix ( Electronic )`, `Lass jetzt los ( Disneys Eiskönigin )` (→ Film & Musical). Klammern mit anderem Inhalt, z. B. `( Coldplay )`, zählen nicht. Steht in der Klammer der Interpret, auch einer mit Genre-Wort im Namen wie `( For King & Country )`, wird sie übergangen; den Interpreten kennt die App aus dem Tag der Musikdatei oder aus der Online-Erkennung.
+   - Interpret und Genre gehen zusammen, mit `/` getrennt: `Ein bisschen Weihnachten ( Sophia / Pop )`.
+   - **Parodie oder Cover einer Band:** `( AC/DC Parody )`, `( Queen Parody )`, `( Metallica Cover )`, `( ABBA Style )` – die App schlägt das Genre der Band bei MusicBrainz nach (nur mit `GENRE_DETECTION=auto`).
+2. **Traditionelle Weihnachtslieder:** Führt MusicBrainz Komponist oder Text des Lieds als „traditional“ (z. B. *Lasst uns froh und munter sein*, *O Tannenbaum*), gilt es als Weihnachtslied, egal wer es singt. Dasselbe gilt für Lieder in einer FPP-Playlist, deren Name „Traditionell“ oder „Traditional“ enthält.
+3. **Genre-Playlists auf dem FPP:** Steht das Lied (Sequenz oder Musikdatei) auch in einer Playlist, deren Name ein Genre ist (`Rock`, `Klassik`, `Kids`, `Schlager` …), gilt dieses Genre. Die App liest die Playlists alle 10 Minuten neu.
+4. **Genre-Tag der Musikdatei** (ID3 bei MP3, sonst die Tags von MP4/M4A/OGG). Der FPP liest sie aus (`/api/media/<datei>/meta`). Nichtssagende Tags wie „Other“ oder „Miscellaneous“ zählen nicht.
+5. **Sonst Erkennung online** (nur mit `GENRE_DETECTION=auto`):
+   - Mit einem **AcoustID-Schlüssel** (`ACOUSTID_API_KEY`, kostenlos unter [acoustid.org/new-application](https://acoustid.org/new-application); gebraucht wird der Schlüssel der *Anwendung*, nicht der persönliche Benutzer-Schlüssel aus dem Konto) erzeugt die App einen akustischen Fingerabdruck der Musikdatei (`fpcalc`, im Docker-Image enthalten) und erkennt das Lied daran, auch ohne Tags und mit beliebigem Dateinamen.
+   - Ohne Schlüssel, oder wenn der Fingerabdruck nichts findet, sucht sie bei [MusicBrainz](https://musicbrainz.org) nach Interpret und Titel aus den Tags, dem Dateinamen (`Coldplay - Christmas Lights.mp3`) oder der Note.
+
+   Das Genre kommt von MusicBrainz (vom Lied, sonst vom Interpreten). Übertragen werden nur Fingerabdruck bzw. Interpret und Titel.
+
+Die vielen Genre-Namen (auch die aus Noten und Playlist-Namen) werden auf feste Gruppen abgebildet: Rock & Metal, Pop, Hip-Hop, Elektro & Dance, Schlager, Klassik & Epic, Film & Musical, Kinder, Gospel, Folk & Country, Jazz & Soul. „Weihnachtslieder“ gilt sonst nur, wenn nichts anderes bekannt ist, weil in einer Weihnachtsshow fast jedes Lied eines ist. Lieder ohne erkanntes Genre stehen unter „Sonstiges“ (immer als letzter Knopf).
+
+Die Erkennung läuft im Hintergrund nach dem Start und für neue Lieder der Playlist. Note und Playlists wirken sofort und ohne Anfrage nach außen; die Ergebnisse von Tag und Online-Erkennung stehen in `data/genres.json`. Für einen neuen Versuch einen Eintrag dort löschen (oder die ganze Datei) und die App neu starten. Nicht gefundene Lieder versucht die App nach 14 Tagen erneut.
 
 ---
 
@@ -227,6 +248,8 @@ Die Knöpfe heißen in dieser Reihenfolge `playlist1`, `playlist2`, …; diese N
 | `FPP_WISH_TITLE_RENDERER` | `wishTitleRenderer` | `fpp` = der FPP zeichnet die Laufschrift selbst (flüssig); `app` = die App schickt jedes Bild (ältere FPP) | `fpp` |
 | `FPP_WISH_TITLE_FONT` | `wishTitleFont` | Schrift für `fpp`, eine aus der Schriftliste des FPP | `FreeSansBold` |
 | `STATISTICS_RETENTION_DAYS` | `statisticsRetentionDays` | Statistik-Einträge nach N Tagen löschen, `0` = nie | `0` |
+| `GENRE_DETECTION` | `genreDetection` | Genre der Wunschlieder: `auto` = Note, Genre-Playlists, Tag der Musikdatei, sonst online erkennen; `tags` = ohne Online-Erkennung; `off` = kein Genre-Filter ([mehr](#genre-filter-in-der-wunschliste)) | `auto` |
+| `ACOUSTID_API_KEY` | `acoustidApiKey` | Schlüssel für die Erkennung per Fingerabdruck (auch als `ACOUSTID_API_KEY_FILE`) | leer (nur Suche nach Name) |
 
 **Vorspann vor Wünschen:** Mit [FalconBeat](#-musik-auf-dem-besucher-gerät-falconbeat) wird ein Wunschlied erst beim Start zum Server hochgeladen, und die Handys laden es danach herunter. Ohne Vorspann setzt die Musik am Handy deshalb einige Sekunden nach den Lichtern ein. Ein Vorspann von etwa 5 Sekunden überbrückt das: entweder eine eigene kurze Sequenz ohne Musik (z. B. ein Countdown auf der Matrix, Name der `.fseq`-Datei) oder eine reine Pause, in der die Lichter dunkel bleiben. Der Vorspann läuft nur vor Wünschen mit Musikdatei. Ohne FalconBeat ist er nicht nötig.
 
@@ -562,10 +585,10 @@ Handbetrieb, siehe [Handbetrieb](#-handbetrieb). Braucht `CONTROL_TOKEN`. Antwor
 ### `GET /api/requests/songs`
 
 ```json
-{ "songs": [ { "title": "Last Christmas", "duration": 262, "sequenceName": "Last Christmas.fseq", "mediaName": "Last Christmas.mp3", "wishes": 12 } ] }
+{ "songs": [ { "title": "Last Christmas", "duration": 262, "sequenceName": "Last Christmas.fseq", "mediaName": "Last Christmas.mp3", "wishes": 12, "genre": "pop" } ] }
 ```
 
-`wishes` = wie oft das Lied laut Statistik schon gewünscht wurde (für die Sortierung „Beliebt“).
+`wishes` = wie oft das Lied laut Statistik schon gewünscht wurde (für die Sortierung „Beliebt“). `genre` = Genre-Gruppe (`rock`, `pop`, `hiphop`, `electronic`, `schlager`, `classical`, `soundtrack`, `kids`, `gospel`, `folk`, `jazz`, `christmas`, `other` = nicht bekannt), `null` nur bei `GENRE_DETECTION=off`.
 
 ### `POST /api/requests`
 
@@ -596,6 +619,7 @@ Es zählt nur der Titel. Er muss in der Wunsch-Playlist stehen; Sequenz und Musi
 fpp-web-control/
 ├── app.py                  # Backend: API, FPP-Anbindung, Warteschlange, Zeitplan, Tagescode
 ├── code_matrix.py          # Ziffern auf ein FPP-Overlay-Modell zeichnen (auch als Testwerkzeug)
+├── genres.py               # Genre der Wunschlieder (Tags, AcoustID, MusicBrainz)
 ├── index.html              # Startseite mit Wunschliste
 ├── donation.html           # Spendenseite
 ├── statistics.html         # Statistikseite

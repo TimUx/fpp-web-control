@@ -431,9 +431,15 @@ const requestSearch = document.getElementById('request-search');
 const requestSort = document.getElementById('request-sort');
 const requestSortPopular = document.getElementById('request-sort-popular');
 const requestCount = document.getElementById('request-count');
+const requestGenres = document.getElementById('request-genres');
 const requestSortKey = 'fpp-request-sort';
 let requestSongs = [];
 let requestSortMode = 'az';
+// Genre filter: 'all' or a genre key from the server (rock, pop, ...).
+let requestGenre = 'all';
+// With many genres only the biggest show, "More" opens the rest.
+const genresShownFolded = 5;
+let requestGenresOpen = false;
 try {
   requestSortMode = localStorage.getItem(requestSortKey) || 'az';
 } catch (err) {
@@ -444,11 +450,11 @@ let requestsDisabled = false;
 let queuedTitles = new Set();
 
 const sampleSongs = [
-  { title: t('preview.song1'), duration: 155 },
-  { title: t('preview.song2'), duration: 241 },
-  { title: 'Carol of the Bells', duration: 192 },
-  { title: 'O Tannenbaum', duration: 178 },
-  { title: 'Feliz Navidad', duration: 203 },
+  { title: t('preview.song1'), duration: 155, genre: 'pop' },
+  { title: t('preview.song2'), duration: 241, genre: 'rock' },
+  { title: 'Carol of the Bells', duration: 192, genre: 'classical' },
+  { title: 'O Tannenbaum', duration: 178, genre: 'christmas' },
+  { title: 'Feliz Navidad', duration: 203, genre: 'pop' },
 ];
 
 function formatDuration(sec) {
@@ -531,15 +537,72 @@ function updateSortButtons() {
   });
 }
 
+function genreLabel(genre) {
+  return t(`genre.${genre}`);
+}
+
+// One chip per genre that is in the list (most songs first), only when
+// there are at least two: a filter with one choice filters nothing.
+function renderGenreButtons() {
+  const counts = new Map();
+  requestSongs.forEach((song) => {
+    if (song.genre) counts.set(song.genre, (counts.get(song.genre) || 0) + 1);
+  });
+  // "Other" (nothing known) always comes last.
+  const genres = [...counts.keys()].sort((a, b) => (a === 'other') - (b === 'other')
+    || counts.get(b) - counts.get(a) || genreLabel(a).localeCompare(genreLabel(b)));
+  if (!genres.includes(requestGenre)) requestGenre = 'all';
+  requestGenres.replaceChildren();
+  requestGenres.hidden = genres.length < 2;
+  if (requestGenres.hidden) return;
+  // Folded: the biggest genres plus the chosen one, if it is further down.
+  const folds = genres.length > genresShownFolded + 1;
+  let shown = genres;
+  if (folds && !requestGenresOpen) {
+    shown = genres.slice(0, genresShownFolded);
+    if (requestGenre !== 'all' && !shown.includes(requestGenre)) shown.push(requestGenre);
+  }
+  ['all', ...shown].forEach((genre) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.setAttribute('role', 'radio');
+    btn.dataset.genre = genre;
+    btn.textContent = genre === 'all' ? t('request.genreAll') : `${genreLabel(genre)} (${counts.get(genre)})`;
+    requestGenres.appendChild(btn);
+  });
+  if (folds) {
+    const more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'request-genres-more';
+    more.dataset.more = 'true';
+    more.setAttribute('aria-expanded', requestGenresOpen ? 'true' : 'false');
+    more.textContent = requestGenresOpen
+      ? t('request.genreLess')
+      : t('request.genreMore', { count: genres.length - shown.length });
+    requestGenres.appendChild(more);
+  }
+}
+
+function updateGenreButtons() {
+  requestGenres.querySelectorAll('button').forEach((btn) => {
+    const active = btn.dataset.genre === requestGenre;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-checked', active ? 'true' : 'false');
+  });
+}
+
 function showRequestSongs() {
   updateSortButtons();
+  updateGenreButtons();
   const query = searchKey(requestSearch.value);
   const words = query ? query.split(' ') : [];
   const matches = sortedSongs(requestSongs).filter((song) => {
+    if (requestGenre !== 'all' && song.genre !== requestGenre) return false;
     const key = searchKey(song.title);
     return words.every((w) => key.includes(w));
   });
-  requestCount.textContent = query ? `${matches.length}/${requestSongs.length}` : String(requestSongs.length);
+  const filtered = query || requestGenre !== 'all';
+  requestCount.textContent = filtered ? `${matches.length}/${requestSongs.length}` : String(requestSongs.length);
   if (!matches.length) {
     requestMessage(t('request.noMatch'));
     return;
@@ -548,6 +611,19 @@ function showRequestSongs() {
 }
 
 requestSearch.addEventListener('input', showRequestSongs);
+requestGenres.addEventListener('click', (event) => {
+  if (event.target.closest('button[data-more]')) {
+    requestGenresOpen = !requestGenresOpen;
+    renderGenreButtons();
+    updateGenreButtons();
+    return;
+  }
+  const btn = event.target.closest('button[data-genre]');
+  if (!btn) return;
+  // Tapping the active chip again shows all songs.
+  requestGenre = btn.dataset.genre === requestGenre ? 'all' : btn.dataset.genre;
+  showRequestSongs();
+});
 requestSearch.addEventListener('keydown', (event) => {
   if (event.key === 'Enter') requestSearch.blur(); // closes the phone keyboard
 });
@@ -587,10 +663,12 @@ function renderRequestList(songs, withLetters = false) {
     titleEl.textContent = song.title;
     const durationEl = document.createElement('div');
     durationEl.className = 'request-duration';
-    durationEl.textContent = formatDuration(song.duration);
+    const details = [formatDuration(song.duration)];
+    if (song.genre && song.genre !== 'other') details.push(genreLabel(song.genre));
     if (song.wishes > 0 && requestSortMode === 'popular') {
-      durationEl.textContent += ` · ${t('request.wishCount', { count: song.wishes })}`;
+      details.push(t('request.wishCount', { count: song.wishes }));
     }
+    durationEl.textContent = details.filter(Boolean).join(' · ');
     label.append(titleEl, durationEl);
 
     const action = document.createElement('button');
@@ -613,6 +691,7 @@ async function loadRequestSongs() {
   requestCount.textContent = '';
   if (previewMode) {
     requestSongs = sampleSongs;
+    renderGenreButtons();
     showRequestSongs();
     return;
   }
@@ -626,6 +705,7 @@ async function loadRequestSongs() {
       return;
     }
     requestSongs = songs;
+    renderGenreButtons();
     showRequestSongs();
   } catch (err) {
     console.error('Song list error', err);

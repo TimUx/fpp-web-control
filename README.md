@@ -39,6 +39,7 @@ More documents: [Reaching the app from the internet](docs/internet-access.md), [
 
 - **Start shows**: as many show buttons as you like, each starting one FPP playlist (e.g. main show, kids' show, a retro show)
 - **Request songs**: a list taken from an FPP playlist, a queue with position and estimated wait, the visitor's own requests are marked
+- **Filter by genre**: the app finds the genre of every song (tag of the audio file, otherwise online) and shows filters such as "Rock & Metal" or "Pop"
 - **"Now playing"**: title and time left of the current song at the top of the page
 - **Music on their own device**: one button plays the music in the browser, in sync with the light show (needs [FalconBeat](#-music-on-the-visitors-device-falconbeat))
 - **Countdown** to the next scheduled show with its type and time
@@ -118,6 +119,26 @@ Without `.env` and without `config.json` the container starts with default value
 ### Song titles in the request list
 
 The title shown is the **note** of the entry in the FPP playlist editor. Without a note the sequence name without its file extension is used.
+
+### Genre filter in the request list
+
+The app finds the genre of every song in the request playlist and shows filter buttons above the list once there are at least two genres. When they don't fit in one line they wrap; with more than six genres the biggest come first and the rest sit behind "+N more". The sources, in this order:
+
+1. **Genre in brackets in the note** of the playlist entry: `Carol of the Bells ( Classic )`, `Christmas Mix ( Electronic )`, `Let It Go ( Disney's Frozen )` (→ Film & Musical). Brackets with something else, such as `( Coldplay )`, don't count. Brackets naming the artist are skipped too, even an artist with a genre word in its name such as `( For King & Country )`; the app knows the artist from the tag of the audio file or from the online recognition.
+   - Artist and genre go together, separated by `/`: `Ein bisschen Weihnachten ( Sophia / Pop )`.
+   - **Parody or cover of a band:** `( AC/DC Parody )`, `( Queen Parody )`, `( Metallica Cover )`, `( ABBA Style )` – the app looks up the genre of the band on MusicBrainz (only with `GENRE_DETECTION=auto`).
+2. **Traditional carols:** if MusicBrainz lists the composer or lyricist of the song as "traditional" (e.g. *O Tannenbaum*, *Silent Night*), it counts as a Christmas carol, whoever sings it. The same goes for songs in an FPP playlist whose name contains "Traditionell" or "Traditional".
+3. **Genre playlists on FPP:** if the song (sequence or audio file) is also in a playlist whose name is a genre (`Rock`, `Klassik`, `Kids`, `Schlager` …), that genre applies. The app reads the playlists again every 10 minutes.
+4. **Genre tag of the audio file** (ID3 for MP3, otherwise the tags of MP4/M4A/OGG). FPP reads them (`/api/media/<file>/meta`). Tags that say nothing, such as "Other" or "Miscellaneous", don't count.
+5. **Otherwise recognition online** (only with `GENRE_DETECTION=auto`):
+   - With an **AcoustID key** (`ACOUSTID_API_KEY`, free at [acoustid.org/new-application](https://acoustid.org/new-application); it must be the key of the *application*, not the personal user key of the account) the app makes an acoustic fingerprint of the audio file (`fpcalc`, included in the Docker image) and recognises the song by it, even without tags and whatever the file is called.
+   - Without a key, or when the fingerprint finds nothing, it searches [MusicBrainz](https://musicbrainz.org) for artist and title from the tags, the file name (`Coldplay - Christmas Lights.mp3`) or the note.
+
+   The genre comes from MusicBrainz (of the song, otherwise of the artist). Only the fingerprint or artist and title are sent.
+
+The many genre names (including those from notes and playlist names) are mapped onto fixed groups: Rock & Metal, Pop, Hip-hop, Electronic & Dance, Schlager, Classical & Epic, Film & Musical, Kids, Gospel, Folk & Country, Jazz & Soul. "Christmas carols" is otherwise used only when nothing else is known, because in a Christmas show almost every song is one. Songs without a genre are listed under "Other" (always the last button).
+
+Recognition runs in the background after the start and for new songs of the playlist. Notes and playlists apply at once and without any request outside; the results of tags and online recognition are kept in `data/genres.json`. To try again, delete an entry there (or the whole file) and restart the app. Songs nothing was found for are tried again after 14 days.
 
 ---
 
@@ -227,6 +248,8 @@ The buttons are numbered `playlist1`, `playlist2`, … in that order; these name
 | `FPP_WISH_TITLE_RENDERER` | `wishTitleRenderer` | `fpp` = FPP draws the scrolling text itself (smooth); `app` = the app sends every frame (older FPP) | `fpp` |
 | `FPP_WISH_TITLE_FONT` | `wishTitleFont` | Font for `fpp`, one of FPP's font list | `FreeSansBold` |
 | `STATISTICS_RETENTION_DAYS` | `statisticsRetentionDays` | Delete statistics entries after N days, `0` = never | `0` |
+| `GENRE_DETECTION` | `genreDetection` | Genre of the songs: `auto` = note, genre playlists, tag of the audio file, otherwise recognised online; `tags` = without online recognition; `off` = no genre filter ([more](#genre-filter-in-the-request-list)) | `auto` |
+| `ACOUSTID_API_KEY` | `acoustidApiKey` | Key for recognition by fingerprint (also as `ACOUSTID_API_KEY_FILE`) | empty (search by name only) |
 
 **Lead-in before requests:** With [FalconBeat](#-music-on-the-visitors-device-falconbeat) a requested song is only uploaded to the server when it starts, and the phones download it after that. Without a lead-in the music on the phones starts a few seconds after the lights. A lead-in of about 5 seconds bridges that: either a short sequence of your own without music (e.g. a countdown on the matrix, name of the `.fseq` file) or a plain pause with the lights dark. The lead-in only plays before requests that have an audio file. Without FalconBeat you don't need it.
 
@@ -562,10 +585,10 @@ Manual mode, see [Manual mode](#-manual-mode). Needs `CONTROL_TOKEN`. Response: 
 ### `GET /api/requests/songs`
 
 ```json
-{ "songs": [ { "title": "Last Christmas", "duration": 262, "sequenceName": "Last Christmas.fseq", "mediaName": "Last Christmas.mp3", "wishes": 12 } ] }
+{ "songs": [ { "title": "Last Christmas", "duration": 262, "sequenceName": "Last Christmas.fseq", "mediaName": "Last Christmas.mp3", "wishes": 12, "genre": "pop" } ] }
 ```
 
-`wishes` = how often the song was wished so far according to the statistics (for the "Popular" sort).
+`wishes` = how often the song was wished so far according to the statistics (for the "Popular" sort). `genre` = genre group (`rock`, `pop`, `hiphop`, `electronic`, `schlager`, `classical`, `soundtrack`, `kids`, `gospel`, `folk`, `jazz`, `christmas`, `other` = not known), `null` only with `GENRE_DETECTION=off`.
 
 ### `POST /api/requests`
 
@@ -596,6 +619,7 @@ Only the title counts. It must be in the request playlist; the server finds the 
 fpp-web-control/
 ├── app.py                  # Backend: API, FPP connection, queue, schedule, daily code
 ├── code_matrix.py          # Draws digits/text on an FPP overlay model (also a test tool)
+├── genres.py               # Genre of the request songs (tags, AcoustID, MusicBrainz)
 ├── i18n.py, i18n/          # Translations (en.json, de.json …) for server and browser
 ├── index.html              # Start page with the request list
 ├── donation.html           # Donation page
