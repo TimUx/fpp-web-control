@@ -66,15 +66,17 @@ _RULES: List[Tuple[str, Tuple[str, ...]]] = [
     ("soundtrack", ("soundtrack", "film", "movie", "musical", "disney", "show tune", "score", "stage")),
     ("hiphop", ("hip hop", "hip-hop", "hiphop", "rap", "trap", "grime")),
     ("rock", ("rock", "metal", "punk", "grunge", "glam", "hardcore", "alternative", "indie", "emo")),
+    # Not "mashup": that is how a song is made, any genre can be mashed up.
     ("electronic", ("electro", "edm", "dance", "house", "techno", "trance", "dubstep", "drum and bass",
-                    "mashup", "synth", "eurodance", "club", "disco", "big room")),
+                    "synth", "eurodance", "club", "disco", "big room")),
     ("schlager", ("schlager", "volksmusik", "volkstümlich", "neue deutsche welle")),
     ("gospel", ("gospel", "christian", "worship", "religious", "spiritual", "praise", "ccm")),
     ("classical", ("classical", "klassik", "orchestr", "baroque", "opera", "symphon", "epic", "trailer",
                    "instrumental", "neoclassical", "choral", "chamber", "classic")),
     ("folk", ("folk", "country", "celtic", "irish", "bluegrass", "americana")),
     ("jazz", ("jazz", "swing", "blues", "soul", "funk", "r&b", "rhythm and blues", "motown", "big band", "crooner")),
-    ("pop", ("pop", "a cappella", "acappella", "singer-songwriter", "adult contemporary", "easy listening", "ballad")),
+    ("pop", ("pop", "a cappella", "acappella", "singer-songwriter", "adult contemporary", "easy listening", "ballad",
+             "hits", "charts")),
     ("christmas", ("christmas", "xmas", "weihnacht", "holiday", "carol", "noel", "advent", "winter",
                    "traditionell", "traditional")),
 ]
@@ -133,6 +135,8 @@ def note_group(title: Any, artists: Iterable[Any] = ()) -> Optional[str]:
 
 
 _REFERENCE = re.compile(r"\b(parod(y|ie|ies)|cover|tribute|style|stil|remake|à la|a la)\b", re.I)
+# Words before "Parody" that describe the song, not a band: '( Mashup Parody )'.
+_NOT_ARTISTS = {"mashup", "medley", "mix", "remix", "megamix", "christmas", "xmas", "weihnachts", "santa", "song"}
 
 
 def referenced_artists(title: Any) -> List[str]:
@@ -142,7 +146,7 @@ def referenced_artists(title: Any) -> List[str]:
         if not _REFERENCE.search(part):
             continue
         name = re.sub(r"\s+", " ", _REFERENCE.sub(" ", part)).strip(" -–,:")
-        if len(_simple(name)) >= 2:
+        if len(_simple(name)) >= 2 and _simple(name) not in _NOT_ARTISTS:
             names.append(name)
     return names
 
@@ -271,7 +275,9 @@ class GenreService:
         # playlist like "Traditionell".
         if entry.get("traditional") or traditional:
             return "christmas"
-        candidates: List[Optional[str]] = groups + [entry.get("genre")]
+        # Last hint: words of the title itself ('80's Hits Santa Style' = pop).
+        titled = pick_group([re.sub(r"[(\[][^)\]]*[)\]]", " ", str(song.get("title") or ""))])
+        candidates: List[Optional[str]] = groups + [entry.get("genre"), titled]
         for group in candidates:
             if group and group != "christmas":
                 return group

@@ -431,15 +431,12 @@ const requestSearch = document.getElementById('request-search');
 const requestSort = document.getElementById('request-sort');
 const requestSortPopular = document.getElementById('request-sort-popular');
 const requestCount = document.getElementById('request-count');
-const requestGenres = document.getElementById('request-genres');
+const requestGenreSelect = document.getElementById('request-genre');
 const requestSortKey = 'fpp-request-sort';
 let requestSongs = [];
 let requestSortMode = 'az';
 // Genre filter: 'all' or a genre key from the server (rock, pop, ...).
 let requestGenre = 'all';
-// With many genres only the biggest show, "More" opens the rest.
-const genresShownFolded = 5;
-let requestGenresOpen = false;
 try {
   requestSortMode = localStorage.getItem(requestSortKey) || 'az';
 } catch (err) {
@@ -541,9 +538,9 @@ function genreLabel(genre) {
   return t(`genre.${genre}`);
 }
 
-// One chip per genre that is in the list (most songs first), only when
+// One choice per genre that is in the list (most songs first), only when
 // there are at least two: a filter with one choice filters nothing.
-function renderGenreButtons() {
+function renderGenreFilter() {
   const counts = new Map();
   requestSongs.forEach((song) => {
     if (song.genre) counts.set(song.genre, (counts.get(song.genre) || 0) + 1);
@@ -552,48 +549,27 @@ function renderGenreButtons() {
   const genres = [...counts.keys()].sort((a, b) => (a === 'other') - (b === 'other')
     || counts.get(b) - counts.get(a) || genreLabel(a).localeCompare(genreLabel(b)));
   if (!genres.includes(requestGenre)) requestGenre = 'all';
-  requestGenres.replaceChildren();
-  requestGenres.hidden = genres.length < 2;
-  if (requestGenres.hidden) return;
-  // Folded: the biggest genres plus the chosen one, if it is further down.
-  const folds = genres.length > genresShownFolded + 1;
-  let shown = genres;
-  if (folds && !requestGenresOpen) {
-    shown = genres.slice(0, genresShownFolded);
-    if (requestGenre !== 'all' && !shown.includes(requestGenre)) shown.push(requestGenre);
-  }
-  ['all', ...shown].forEach((genre) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.setAttribute('role', 'radio');
-    btn.dataset.genre = genre;
-    btn.textContent = genre === 'all' ? t('request.genreAll') : `${genreLabel(genre)} (${counts.get(genre)})`;
-    requestGenres.appendChild(btn);
-  });
-  if (folds) {
-    const more = document.createElement('button');
-    more.type = 'button';
-    more.className = 'request-genres-more';
-    more.dataset.more = 'true';
-    more.setAttribute('aria-expanded', requestGenresOpen ? 'true' : 'false');
-    more.textContent = requestGenresOpen
-      ? t('request.genreLess')
-      : t('request.genreMore', { count: genres.length - shown.length });
-    requestGenres.appendChild(more);
-  }
+  requestGenreSelect.replaceChildren();
+  requestGenreSelect.hidden = genres.length < 2;
+  if (requestGenreSelect.hidden) return;
+  const option = (value, text) => {
+    const el = document.createElement('option');
+    el.value = value;
+    el.textContent = text;
+    requestGenreSelect.appendChild(el);
+  };
+  option('all', `${t('request.genreAll')} (${requestSongs.length})`);
+  genres.forEach((genre) => option(genre, `${genreLabel(genre)} (${counts.get(genre)})`));
 }
 
-function updateGenreButtons() {
-  requestGenres.querySelectorAll('button').forEach((btn) => {
-    const active = btn.dataset.genre === requestGenre;
-    btn.classList.toggle('active', active);
-    btn.setAttribute('aria-checked', active ? 'true' : 'false');
-  });
+function updateGenreFilter() {
+  requestGenreSelect.value = requestGenre;
+  requestGenreSelect.classList.toggle('active', requestGenre !== 'all');
 }
 
 function showRequestSongs() {
   updateSortButtons();
-  updateGenreButtons();
+  updateGenreFilter();
   const query = searchKey(requestSearch.value);
   const words = query ? query.split(' ') : [];
   const matches = sortedSongs(requestSongs).filter((song) => {
@@ -611,17 +587,8 @@ function showRequestSongs() {
 }
 
 requestSearch.addEventListener('input', showRequestSongs);
-requestGenres.addEventListener('click', (event) => {
-  if (event.target.closest('button[data-more]')) {
-    requestGenresOpen = !requestGenresOpen;
-    renderGenreButtons();
-    updateGenreButtons();
-    return;
-  }
-  const btn = event.target.closest('button[data-genre]');
-  if (!btn) return;
-  // Tapping the active chip again shows all songs.
-  requestGenre = btn.dataset.genre === requestGenre ? 'all' : btn.dataset.genre;
+requestGenreSelect.addEventListener('change', () => {
+  requestGenre = requestGenreSelect.value || 'all';
   showRequestSongs();
 });
 requestSearch.addEventListener('keydown', (event) => {
@@ -691,7 +658,7 @@ async function loadRequestSongs() {
   requestCount.textContent = '';
   if (previewMode) {
     requestSongs = sampleSongs;
-    renderGenreButtons();
+    renderGenreFilter();
     showRequestSongs();
     return;
   }
@@ -705,7 +672,7 @@ async function loadRequestSongs() {
       return;
     }
     requestSongs = songs;
-    renderGenreButtons();
+    renderGenreFilter();
     showRequestSongs();
   } catch (err) {
     console.error('Song list error', err);

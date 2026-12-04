@@ -123,7 +123,7 @@ The title shown is the **note** of the entry in the FPP playlist editor. Without
 
 ### Genre filter in the request list
 
-The app finds the genre of every song in the request playlist and shows filter buttons above the list once there are at least two genres. When they don't fit in one line they wrap; with more than six genres the biggest come first and the rest sit behind "+N more". The sources, in this order:
+The app finds the genre of every song in the request playlist and shows a select box "All genres" above the list once there are at least two genres. It lists every genre found with the number of its songs, the biggest first; on a phone it opens the system's own picker. The sources, in this order:
 
 1. **Genre in brackets in the note** of the playlist entry: `Carol of the Bells ( Classic )`, `Christmas Mix ( Electronic )`, `Let It Go ( Disney's Frozen )` (→ Film & Musical). Brackets with something else, such as `( Coldplay )`, don't count. Brackets naming the artist are skipped too, even an artist with a genre word in its name such as `( For King & Country )`; the app knows the artist from the tag of the audio file or from the online recognition.
    - Artist and genre go together, separated by `/`: `Ein bisschen Weihnachten ( Sophia / Pop )`.
@@ -136,8 +136,11 @@ The app finds the genre of every song in the request playlist and shows filter b
    - Without a key, or when the fingerprint finds nothing, it searches [MusicBrainz](https://musicbrainz.org) for artist and title from the tags, the file name (`Coldplay - Christmas Lights.mp3`) or the note.
 
    The genre comes from MusicBrainz (of the song, otherwise of the artist). Only the fingerprint or artist and title are sent.
+6. **Last, words in the title itself:** `80's Hits Santa Style` → Pop ("Hits"), `Jingle Bell Rock Anthem` → Rock.
 
-The many genre names (including those from notes and playlist names) are mapped onto fixed groups: Rock & Metal, Pop, Hip-hop, Electronic & Dance, Schlager, Classical & Epic, Film & Musical, Kids, Gospel, Folk & Country, Jazz & Soul. "Christmas carols" is otherwise used only when nothing else is known, because in a Christmas show almost every song is one. Songs without a genre are listed under "Other" (always the last button).
+"Mashup", "medley" or "mix" are not a genre: `( Mashup Parody )` says nothing, `( 80s Pop Mashup )` gives Pop.
+
+The many genre names (including those from notes and playlist names) are mapped onto fixed groups: Rock & Metal, Pop, Hip-hop, Electronic & Dance, Schlager, Classical & Epic, Film & Musical, Kids, Gospel, Folk & Country, Jazz & Soul. "Christmas carols" is otherwise used only when nothing else is known, because in a Christmas show almost every song is one. Songs without a genre are listed under "Other" (always the last entry).
 
 Recognition runs in the background after the start and for new songs of the playlist. Notes and playlists apply at once and without any request outside; the results of tags and online recognition are kept in `data/genres.json`. To try again, delete an entry there (or the whole file) and restart the app. Songs nothing was found for are tried again after 14 days.
 
