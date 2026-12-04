@@ -111,6 +111,7 @@ Netzwerkzugriffe geschehen außerhalb der Sperre `state_lock`, damit `/api/state
 | `/i18n/<code>.js`, `/lang/<code>` | Texte für die Skripte; Sprachwahl merken (Cookie) und zurück zur Seite |
 | `/requests` | Leitet auf `/#wunsch` um (die Wunschliste ist Teil der Startseite) |
 | `/styles.css`, `/app.js`, `/falconbeat-audio.js`, `/config.js`, `/static/<pfad>` | Statische Dateien. Es gibt bewusst keinen allgemeinen Static-Ordner auf das App-Verzeichnis |
+| `/manifest.webmanifest`, `/sw.js` | Web-App-Manifest (Name der Show, Icons aus `static/icons/`) und ein Service Worker ohne Fetch-Handler: Er macht die Seite installierbar und speichert nichts zwischen |
 | `GET /api/state` | Gesamter Zustand für die Oberfläche |
 | `POST /api/access` | Zugangscode prüfen |
 | `POST /api/show` | Show starten (`type` = Knopf-Name `playlist1` …; die Knöpfe kommen aus `SHOWS`, erzeugt aus `FPP_SHOWS` oder den zwei klassischen Playlists, und werden beim Ausliefern der Startseite als HTML eingesetzt) |
@@ -134,7 +135,7 @@ Drei Seiten ohne Framework. Jede lädt `/i18n/<code>.js`, `config.js`, `app.js` 
 | `app.js` | Gemeinsam: Zugangscode und Geräte-Kennung, Toasts, Symbole, Fußbereich mit Sprachumschalter, Übersetzung `t()` (`window.FPPApp`) |
 | `falconbeat-audio.js` | Sync-Client für die Musik (`window.FalconBeatAudio`) |
 | `styles.css` | Gesamtes Design, Farben als CSS-Variablen |
-| `static/` | Schriften, Symbol-Sprite, Chart.js, Lizenzhinweise |
+| `static/` | Schriften, Symbol-Sprite, App-Icons, Chart.js, Lizenzhinweise |
 
 **Abfragen:** Die Startseite fragt `/api/state` im Leerlauf alle 10 s ab (`clientStatusPollMs`), bei laufender Show oder wartenden Wünschen alle 4 s. Im Hintergrund-Tab pausiert die Abfrage.
 

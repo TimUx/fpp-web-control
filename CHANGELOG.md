@@ -11,6 +11,13 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ---
 
+## [1.13.0] - 2026-12-04
+
+### Added
+- **Als App installierbar (PWA):** Manifest (`/manifest.webmanifest`) mit dem Namen der Show und Icons in `static/icons/`, dazu ein Service Worker (`/sw.js`), damit Browser „App installieren“ bzw. „Zum Startbildschirm“ anbieten. Die installierte App öffnet ohne Browserleiste. Bewusst ohne Offline-Modus: Der Service Worker speichert nichts zwischen, alle Anfragen gehen wie bisher an den Server.
+
+---
+
 ## [1.12.0] - 2026-12-04
 
 ### Added
