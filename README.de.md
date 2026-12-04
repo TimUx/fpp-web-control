@@ -123,7 +123,7 @@ Als Titel wird die **Note** des Eintrags aus dem FPP-Playlist-Editor angezeigt. 
 
 ### Genre-Filter in der Wunschliste
 
-Die App ermittelt das Genre jedes Wunschlieds und zeigt über der Liste Filter-Knöpfe, sobald es mindestens zwei Genres gibt. Passen nicht alle in eine Zeile, brechen sie um; bei mehr als sechs Genres stehen die größten vorne, der Rest hinter „+N mehr“. Die Quellen, in dieser Reihenfolge:
+Die App ermittelt das Genre jedes Wunschlieds und zeigt über der Liste ein Auswahlfeld „Alle Genres“, sobald es mindestens zwei Genres gibt. Es führt alle gefundenen Genres mit der Zahl ihrer Lieder auf, die größten zuerst; auf dem Handy öffnet es die Auswahlliste des Systems. Die Quellen, in dieser Reihenfolge:
 
 1. **Genre in Klammern in der Note** des Playlist-Eintrags: `Carol of the Bells ( Classic )`, `Christmas Mix ( Electronic )`, `Lass jetzt los ( Disneys Eiskönigin )` (→ Film & Musical). Klammern mit anderem Inhalt, z. B. `( Coldplay )`, zählen nicht. Steht in der Klammer der Interpret, auch einer mit Genre-Wort im Namen wie `( For King & Country )`, wird sie übergangen; den Interpreten kennt die App aus dem Tag der Musikdatei oder aus der Online-Erkennung.
    - Interpret und Genre gehen zusammen, mit `/` getrennt: `Ein bisschen Weihnachten ( Sophia / Pop )`.
@@ -136,8 +136,11 @@ Die App ermittelt das Genre jedes Wunschlieds und zeigt über der Liste Filter-K
    - Ohne Schlüssel, oder wenn der Fingerabdruck nichts findet, sucht sie bei [MusicBrainz](https://musicbrainz.org) nach Interpret und Titel aus den Tags, dem Dateinamen (`Coldplay - Christmas Lights.mp3`) oder der Note.
 
    Das Genre kommt von MusicBrainz (vom Lied, sonst vom Interpreten). Übertragen werden nur Fingerabdruck bzw. Interpret und Titel.
+6. **Zuletzt Wörter im Titel selbst:** `80's Hits Santa Style` → Pop („Hits“), `Jingle Bell Rock Anthem` → Rock.
 
-Die vielen Genre-Namen (auch die aus Noten und Playlist-Namen) werden auf feste Gruppen abgebildet: Rock & Metal, Pop, Hip-Hop, Elektro & Dance, Schlager, Klassik & Epic, Film & Musical, Kinder, Gospel, Folk & Country, Jazz & Soul. „Weihnachtslieder“ gilt sonst nur, wenn nichts anderes bekannt ist, weil in einer Weihnachtsshow fast jedes Lied eines ist. Lieder ohne erkanntes Genre stehen unter „Sonstiges“ (immer als letzter Knopf).
+„Mashup“, „Medley“ oder „Mix“ sind kein Genre: `( Mashup Parody )` sagt nichts, `( 80er Pop Mashup )` ergibt Pop.
+
+Die vielen Genre-Namen (auch die aus Noten und Playlist-Namen) werden auf feste Gruppen abgebildet: Rock & Metal, Pop, Hip-Hop, Elektro & Dance, Schlager, Klassik & Epic, Film & Musical, Kinder, Gospel, Folk & Country, Jazz & Soul. „Weihnachtslieder“ gilt sonst nur, wenn nichts anderes bekannt ist, weil in einer Weihnachtsshow fast jedes Lied eines ist. Lieder ohne erkanntes Genre stehen unter „Sonstiges“ (immer als letzter Eintrag).
 
 Die Erkennung läuft im Hintergrund nach dem Start und für neue Lieder der Playlist. Note und Playlists wirken sofort und ohne Anfrage nach außen; die Ergebnisse von Tag und Online-Erkennung stehen in `data/genres.json`. Für einen neuen Versuch einen Eintrag dort löschen (oder die ganze Datei) und die App neu starten. Nicht gefundene Lieder versucht die App nach 14 Tagen erneut.
 

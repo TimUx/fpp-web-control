@@ -11,6 +11,16 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ---
 
+## [1.13.1] - 2026-12-04
+
+### Changed
+- **Genre-Filter als Auswahlfeld:** Statt Knöpfen mit „+N mehr“ steht über der Wunschliste ein Auswahlfeld „Alle Genres“ mit allen gefundenen Genres und der Zahl ihrer Lieder. Es braucht nur eine Zeile, egal wie viele Genres es gibt, und öffnet auf dem Handy die Auswahlliste des Systems.
+
+### Fixed
+- **Genre bei Mashups:** „Mashup“ in Note oder Tag galt als Elektro. Es ist aber eine Machart, kein Genre, und zählt nicht mehr; `( Mashup Parody )` wird auch nicht mehr als Band gesucht. Als letzte Quelle zählen jetzt Wörter im Titel selbst („Hits“/„Charts“ = Pop), sodass `80's Hits Santa Style` Pop ist statt Elektro.
+
+---
+
 ## [1.13.0] - 2026-12-04
 
 ### Added
