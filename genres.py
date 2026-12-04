@@ -263,17 +263,29 @@ class GenreService:
             groups = [self._playlist_groups.get(_file_key(song.get(k))) for k in ("sequenceName", "mediaName")]
             traditional = any(_file_key(song.get(k)) in self._traditional_files for k in ("sequenceName", "mediaName")
                               if song.get(k))
-        noted = note_group(song.get("title"), entry.get("artists") or ())
-        if noted:
-            return noted
-        # '( AC/DC Parody )': the genre of the band the song makes fun of.
-        referenced = entry.get("referenced") or {}
+        # '( AC/DC Parody )': the genre of the band the song makes fun of,
+        # before genre words in the note ('( LMFAO Party Rock Parody )').
+        referenced = entry.get("refs") or {}
         for name in referenced_artists(song.get("title")):
             if referenced.get(_simple(name)):
                 return referenced[_simple(name)]
+        noted = note_group(song.get("title"), entry.get("artists") or ())
+        if noted:
+            return noted
         # A traditional carol stays one, whoever sings it; so does a song in a
         # playlist like "Traditionell".
         if entry.get("traditional") or traditional:
+            return "christmas"
+        # Title and file name say more than the singer's usual genre:
+        # '...-Der-König-der-Löwen-Deutscher-Original-Film.mp3' is film music,
+        # a 'Weihnachts-Medley' a medley of carols, even in a "Kids" playlist.
+        named = " ".join([re.sub(r"[(\[][^)\]]*[)\]]", " ", str(song.get("title") or ""))]
+                         + [str(song.get(k) or "") for k in ("mediaName", "sequenceName")])
+        named = re.sub(r"[_\-.]+", " ", named).lower()
+        if classify(named) == "soundtrack":
+            return "soundtrack"
+        if re.search(r"\b(medley|potpourri)\b", named) and any(
+                word in named for word in ("weihnacht", "christmas", "xmas")):
             return "christmas"
         # Last hint: words of the title itself ('80's Hits Santa Style' = pop).
         titled = pick_group([re.sub(r"[(\[][^)\]]*[)\]]", " ", str(song.get("title") or ""))])
@@ -302,7 +314,7 @@ class GenreService:
                     continue
                 entry = self._cache.get(name)
                 new_reference = self.mode == "auto" and entry is not None and any(
-                    _simple(a) not in (entry.get("referenced") or {}) for a in referenced_artists(song.get("title")))
+                    _simple(a) not in (entry.get("refs") or {}) for a in referenced_artists(song.get("title")))
                 # Final results have no retry time; the others wait for theirs.
                 if entry and not new_reference and (not entry.get("retry_at") or now < float(entry["retry_at"])):
                     continue
@@ -393,28 +405,39 @@ class GenreService:
                 entry["traditional"] = self._is_traditional(entry["mbid"])
             except requests.RequestException as exc:
                 logger.debug("Work of '%s' not available: %s", media_name, exc)
-        if self.mode == "auto" and not note_group(hint, entry.get("artists") or ()):
+        if self.mode == "auto":
             referenced: Dict[str, Optional[str]] = {}
             for name in referenced_artists(hint):
                 try:
-                    referenced[_simple(name)] = self._artist_group(name)
+                    referenced[_simple(name)] = self._reference_group(name)
                 except requests.RequestException as exc:
-                    logger.debug("Artist '%s' not found: %s", name, exc)
+                    logger.debug("Reference '%s' not found: %s", name, exc)
             if referenced:
-                entry["referenced"] = referenced
+                entry["refs"] = referenced
         return entry
+
+    def _reference_group(self, name: str) -> Optional[str]:
+        """Group of the band '( <name> Parody )' refers to. Only a band: a search
+        by song title ('Party Rock') finds covers as often as the original."""
+        return self._artist_group(name)
+
+    @staticmethod
+    def _phrase(name: str) -> str:
+        return '"' + re.sub(r'(["\\/])', r"\\\1", name) + '"'
+
+    def _artist_id_group(self, artist_id: str) -> Optional[str]:
+        found = self._mb_get(f"artist/{artist_id}", {"inc": "genres tags"})
+        group = pick_group(self._ranked(found))
+        return group if group != "christmas" else None
 
     def _artist_group(self, name: str) -> Optional[str]:
         """Group of an artist known by name only (exact match on MusicBrainz)."""
-        quoted = '"' + re.sub(r'["\\]', " ", name) + '"'
-        data = self._mb_get("artist", {"query": f"artist:{quoted}", "limit": "5"})
+        data = self._mb_get("artist", {"query": f"artist:{self._phrase(name)}", "limit": "5"})
         want = _simple(name)
         for artist in data.get("artists") or []:
             names = [artist.get("name", "")] + [a.get("name", "") for a in artist.get("aliases") or []]
             if int(artist.get("score") or 0) >= 90 and want in {_simple(n) for n in names} and artist.get("id"):
-                found = self._mb_get(f"artist/{artist['id']}", {"inc": "genres tags"})
-                group = pick_group(self._ranked(found))
-                return group if group != "christmas" else None
+                return self._artist_id_group(artist["id"])
         return None
 
     def _detect_file(self, media_name: str, hint: str) -> Dict[str, Any]:
