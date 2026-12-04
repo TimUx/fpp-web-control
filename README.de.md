@@ -45,6 +45,7 @@ Weitere Dokumente: [Aus dem Internet erreichbar machen](docs/internet-access.de.
 - **Countdown** zur nächsten geplanten Show mit Showart und Uhrzeit
 - **Spenden**: PayPal-Pool und optional „Buy me a Coffee“
 - **Für das Handy gebaut**: große Tippflächen, weihnachtliches Design, Unterstützung für Screenreader und „Bewegung reduzieren“
+- **Als App installierbar**: „Zum Startbildschirm hinzufügen“ legt ein Icon an, die Seite öffnet dann ohne Browserleiste (ohne Offline-Modus, alles kommt weiter live vom Server; Installation nur über HTTPS)
 - **Mehrsprachig**: Deutsch und Englisch, passend zur Browsersprache, mit Umschalter; weitere Sprachen lassen sich ergänzen
 
 ### Für Betreiber
@@ -632,6 +633,7 @@ fpp-web-control/
 │   ├── fonts/              # Schriften (Baloo 2, Nunito)
 │   ├── vendor/             # Chart.js
 │   ├── icons.svg           # Symbole
+│   ├── icons/              # App-Icons für Startbildschirm und Installation
 │   └── LICENSES.md         # Lizenzen der mitgelieferten Dateien
 ├── deploy/                 # Reverse-Proxy-Anleitung und Traefik-Vorlagen
 ├── docs/                   # Anleitungen (Internet-Zugang) und Screenshots

@@ -45,6 +45,7 @@ More documents: [Reaching the app from the internet](docs/internet-access.md), [
 - **Countdown** to the next scheduled show with its type and time
 - **Donations**: PayPal pool and optionally "Buy me a Coffee"
 - **Made for phones**: large touch targets, festive design, support for screen readers and "reduce motion"
+- **Installable as an app**: "Add to home screen" adds an icon and the page then opens without the browser bar (no offline mode, everything still comes live from the server; installing needs HTTPS)
 - **Multilingual**: English and German, following the browser language, with a switch; more languages can be added
 
 ### For operators
@@ -632,6 +633,7 @@ fpp-web-control/
 │   ├── fonts/              # Fonts (Baloo 2, Nunito)
 │   ├── vendor/             # Chart.js
 │   ├── icons.svg           # Icons
+│   ├── icons/              # App icons for the home screen and installing
 │   └── LICENSES.md         # Licenses of the bundled files
 ├── deploy/                 # Reverse proxy guide and Traefik templates
 ├── docs/                   # Guides (internet access) and screenshots

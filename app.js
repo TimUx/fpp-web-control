@@ -184,6 +184,13 @@
     if (hasAny) footer.classList.remove('hidden');
   }
 
+  // Installable as an app; the service worker caches nothing.
+  if ('serviceWorker' in navigator && global.isSecureContext) {
+    global.addEventListener('load', function () {
+      navigator.serviceWorker.register('/sw.js').catch(function () {});
+    });
+  }
+
   global.FPPApp = {
     config: config,
     siteName: config.siteName || i18n.siteName || t('site.defaultName'),

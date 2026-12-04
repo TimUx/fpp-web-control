@@ -2603,6 +2603,63 @@ def config_js():
     return _send_page("config.js")
 
 
+PWA_COLOR = "#170d19"
+
+
+def _short_name(name: str) -> str:
+    """Name under the home screen icon: without decoration such as emoji."""
+    words = [w for w in name.split() if any(ch.isalnum() for ch in w)]
+    return " ".join(words) or name
+
+
+@app.route("/manifest.webmanifest")
+def web_manifest():
+    """Makes the site installable (home screen icon, no browser bar)."""
+    lang = request_language()
+    name = site_name(lang)
+
+    def icon(size: str, purpose: str) -> Dict[str, str]:
+        path = f"static/icons/icon-{size}.png"
+        pixels = size.rsplit("-", 1)[-1]
+        return {"src": f"/{path}?v={_asset_version(path)}", "sizes": f"{pixels}x{pixels}", "type": "image/png", "purpose": purpose}
+
+    manifest = {
+        "name": name,
+        "short_name": _short_name(name),
+        "description": site_description(lang),
+        "lang": lang,
+        "id": "/",
+        "start_url": "/",
+        "scope": "/",
+        "display": "standalone",
+        "background_color": PWA_COLOR,
+        "theme_color": PWA_COLOR,
+        "icons": [
+            icon("192", "any"),
+            icon("512", "any"),
+            icon("maskable-512", "maskable"),
+        ],
+    }
+    response = Response(json.dumps(manifest, ensure_ascii=False), mimetype="application/manifest+json")
+    response.headers["Cache-Control"] = CACHE_REVALIDATE
+    return response
+
+
+# Only there so browsers offer "install": no fetch handler, nothing is cached,
+# every request goes to the network as before.
+_SERVICE_WORKER = """'use strict';
+self.addEventListener('install', function () { self.skipWaiting(); });
+self.addEventListener('activate', function (event) { event.waitUntil(self.clients.claim()); });
+"""
+
+
+@app.route("/sw.js")
+def service_worker():
+    response = Response(_SERVICE_WORKER, mimetype="application/javascript")
+    response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 @app.route("/api/access", methods=["POST"])
 def api_access():
     """Validate the access code server-side (it is never shipped to the client)."""
