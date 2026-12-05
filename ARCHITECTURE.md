@@ -96,10 +96,10 @@ Alle Threads starten beim Import von `app.py` (`boot_threads()`).
 
 | Thread | Takt | Aufgabe |
 |---|---|---|
-| `status_worker` | 15 s im Leerlauf, 5 s wenn etwas läuft oder wartet; nach einer Aktion nach 3 s geweckt | FPP-Status holen, „Jetzt läuft“ bestimmen, Warteschlange weiterschalten, Hintergrund-Effekt wieder starten, Lautstärke setzen |
+| `status_worker` | 15 s im Leerlauf, 5 s wenn etwas läuft oder wartet; nach einer Aktion nach 3 s geweckt | FPP-Status holen, „Jetzt läuft“ bestimmen, Warteschlange weiterschalten, Hintergrund-Effekt wieder starten, Lautstärke setzen; im Veranstaltungsmodus Musik-Playlist und Zufallslieder (`__event_random__`) starten |
 | `scheduler_worker` | 1 s | Startet geplante Shows zur eingestellten Uhrzeit |
 | `falconbeat_worker` | 30 s | Prüft, ob Musik im Browser angeboten werden kann |
-| `code_display_worker` | 1,5 s während der Showzeiten | Zeigt den Tagescode an der Matrix, solange der FPP im Leerlauf ist (nur bei gesetztem `CODE_MATRIX_MODEL`) |
+| `code_display_worker` | 1,5 s während der Showzeiten | Zeigt den Tagescode an der Matrix, solange der FPP im Leerlauf ist oder nur die Musik des Veranstaltungsmodus spielt (nur bei gesetztem `CODE_MATRIX_MODEL`) |
 
 Netzwerkzugriffe geschehen außerhalb der Sperre `state_lock`, damit `/api/state` nie auf den FPP warten muss.
 
