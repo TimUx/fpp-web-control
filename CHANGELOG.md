@@ -11,6 +11,13 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ---
 
+## [1.14.0] - 2026-12-05
+
+### Added
+- **Veranstaltungsmodus** (`/api/control/event/on` und `/api/control/event/off`, gleicher `CONTROL_TOKEN` wie Handbetrieb und Testmodus; auch `POST /api/control` mit `{"event": true}`): Shows und Wünsche funktionieren unabhängig von den Showzeiten. Alle `EVENT_RANDOM_INTERVAL_MINUTES` Minuten (Standard 15) spielt die App `EVENT_RANDOM_COUNT` (Standard `1-2`) zufällige Lieder aus der Wunschliste, am Ende des laufenden Musikstücks und nie mitten in eine Show oder einen Wunsch. Dazwischen läuft die Playlist `FPP_EVENT_MUSIC_PLAYLIST` (Standard `Musik`, nur MP3) mit Hintergrund-Effekt und Tagescode an der Matrix, optional mit eigener Lautstärke `FPP_EVENT_MUSIC_VOLUME`. Geplante Shows (`FPP_SHOW_SCHEDULE`) bleiben erhalten und starten auch außerhalb des Showzeitraums und in der Ruhezeit; 5 Minuten davor startet keine Zufallsauswahl mehr. Der Zustand übersteht einen Neustart; die Seite zeigt „Veranstaltungsmodus“, „Jetzt läuft“ nennt Musik und Zufallsauswahl.
+
+---
+
 ## [1.13.2] - 2026-12-04
 
 ### Fixed

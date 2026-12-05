@@ -172,7 +172,8 @@ function showNowPlaying(nowPlaying) {
     statusDetails.textContent = '';
     return;
   }
-  const kind = nowPlaying.kind === 'wish' ? t('nowPlaying.wish') : t('nowPlaying.show');
+  const kindKeys = { wish: 'nowPlaying.wish', music: 'nowPlaying.music', random: 'nowPlaying.random' };
+  const kind = t(kindKeys[nowPlaying.kind] || 'nowPlaying.show');
   let remaining = typeof nowPlaying.secondsRemaining === 'number' ? nowPlaying.secondsRemaining : null;
   const render = () => {
     statusDetails.textContent = remaining !== null && remaining > 0
@@ -306,8 +307,12 @@ async function fetchState() {
 
     // No preview in normal mode; the same banner announces the test mode.
     const testMode = data.testMode && data.testMode.active && !(data.locks && data.locks.manual);
+    const eventMode = data.eventMode && data.eventMode.active && !(data.locks && data.locks.manual);
     if (testMode) {
       previewBanner.textContent = t('banner.test', { until: data.testMode.untilTime });
+      previewBanner.classList.remove('hidden');
+    } else if (eventMode) {
+      previewBanner.textContent = t('banner.event');
       previewBanner.classList.remove('hidden');
     } else {
       previewBanner.classList.add('hidden');

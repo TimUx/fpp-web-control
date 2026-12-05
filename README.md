@@ -54,6 +54,7 @@ More documents: [Reaching the app from the internet](docs/internet-access.md), [
 - **Schedule**: automatic shows at times of your choice
 - **Background effect**: runs automatically while nothing else plays; outside show times it is left alone (e.g. as ordinary Christmas lights until late at night)
 - **Volume**: optionally the app sets the FPP volume for shows and requests, in as many time periods as you like, and turns it back afterwards
+- **Event mode**: between shows and wishes, music from a playlist with the background and daily code, plus a regular random pick from the request list
 - **Manual mode**: switch the app off for events you run by hand – from FPP (scheduler, playlist) or a bookmark – and back on afterwards
 - **Access protection**: a fixed code, or a code that changes daily and is shown on a pixel matrix at the house
 - **Fair requests**: limits per device and for the whole queue
@@ -395,6 +396,31 @@ With the same token you can switch on a test mode: the show buttons and song wis
 
 In FPP you can set up test mode as Command Presets just like manual mode (e.g. `WebControl test on` / `WebControl test off`). Don't paste them into chats, since link previews open the address.
 
+### 🎪 Event mode
+
+For an event (e.g. a Christmas market or a yard party) the event mode keeps the display going on its own, without anyone starting shows:
+
+- **Shows and wishes** work as usual, but regardless of the show times (like test mode, just without an end). They count in the statistics as usual.
+- **Random pick:** Every `EVENT_RANDOM_INTERVAL_MINUTES` minutes the app plays `EVENT_RANDOM_COUNT` random songs from the request list (only entries with a sequence; recently played ones only come again once all have had their turn). It waits for the end of the current music track, but never interrupts a show or a wish. Wishes made meanwhile play right after it. The pause counts from the end of the last random pick.
+- **Music in between:** When no show, wish or random pick plays, the app plays the playlist `FPP_EVENT_MUSIC_PLAYLIST` (default `Musik`, MP3 entries only). The background effect runs with it, and the daily code is on the matrix (with `CODE_MATRIX_MODEL` set). A wish or show stops the music at once; afterwards it starts from the top. To shuffle it, enable *Randomize* in the FPP playlist.
+
+| Address | Effect |
+|---|---|
+| `/api/control/event/on?token=…` | Event mode on |
+| `/api/control/event/off?token=…` | Event mode off (the music stops, a running random pick plays to its end) |
+
+| Variable | `config.json` | Meaning | Default |
+|---|---|---|---|
+| `FPP_EVENT_MUSIC_PLAYLIST` | `eventMusicPlaylist` | FPP playlist with the music for the time in between (audio only) | `Musik` |
+| `EVENT_RANDOM_INTERVAL_MINUTES` | `eventRandomIntervalMinutes` | Minutes of music between two random picks (`0` = none) | `15` |
+| `EVENT_RANDOM_COUNT` | `eventRandomCount` | Songs per random pick, fixed (`2`) or a range (`1-2`) | `1-2` |
+| `FPP_EVENT_MUSIC_VOLUME` | `eventMusicVolume` | Volume of the music, empty = like `FPP_SHOW_VOLUME` | empty |
+
+- The setting survives a restart of the app; it has no end time. To plan it, use command presets in the FPP scheduler again (`WebControl event on` / `… off`).
+- Manual mode wins: while it is on, the event mode rests too.
+- The page shows an "Event mode" notice, and "Now playing" names music and random picks as such. During a random pick the show buttons are locked.
+- **Scheduled shows** (`FPP_SHOW_SCHEDULE`) stay and start at their times, in event mode also outside the show period and in the quiet hours. They interrupt music and random picks; afterwards the music goes on. In the 5 minutes before a scheduled show no random pick starts, so it isn't cut off.
+
 ---
 
 ## 🔊 Music on the visitor's device (FalconBeat)
@@ -584,9 +610,9 @@ Response `200 {"ok": true}`, `403` for a wrong code, `429` with `retryAfter` (se
 
 `type` is the button name `playlist1`, `playlist2`, … (in the order of `FPP_SHOWS`). Response: `{"ok": true, "message": "Show started."}`.
 
-### `GET|POST /api/control`, `/api/control/off`, `/api/control/on`, `/api/control/test/on|off`
+### `GET|POST /api/control`, `/api/control/off`, `/api/control/on`, `/api/control/test/on|off`, `/api/control/event/on|off`
 
-Manual mode, see [Manual mode](#-manual-mode). Needs `CONTROL_TOKEN`. Response: `{"ok": true, "enabled": false, "manualMode": true, "since": "2026-12-12T18:00:00+01:00", "changed": true}`. Responses also carry `testMode` and `testUntil`; `POST /api/control` takes `{"test": true, "minutes": 90}` as well. `GET /api/state` also has `manualMode`, `testMode` (`{"active", "until", "untilTime"}`), `locks.manual` and `locks.test`, and `showDurations` (playing time per button in seconds, e.g. `{"playlist1": 1326}`).
+Manual mode, see [Manual mode](#-manual-mode). Needs `CONTROL_TOKEN`. Response: `{"ok": true, "enabled": false, "manualMode": true, "since": "2026-12-12T18:00:00+01:00", "changed": true}`. Responses also carry `testMode` and `testUntil`; `POST /api/control` takes `{"test": true, "minutes": 90}` and `{"event": true}` as well; responses then carry `eventMode` and `eventSince`. `GET /api/state` also has `manualMode`, `testMode` (`{"active", "until", "untilTime"}`), `eventMode` (`{"active"}`), `locks.manual` and `locks.test`, and `showDurations` (playing time per button in seconds, e.g. `{"playlist1": 1326}`).
 
 ### `GET /api/requests/songs`
 

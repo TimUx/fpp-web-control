@@ -54,6 +54,7 @@ Weitere Dokumente: [Aus dem Internet erreichbar machen](docs/internet-access.de.
 - **Zeitplan**: automatische Shows zu frei einstellbaren Uhrzeiten
 - **Hintergrund-Effekt**: läuft automatisch, wenn nichts gespielt wird; außerhalb der Showzeiten bleibt er unangetastet (z. B. als normale Weihnachtsbeleuchtung bis spät abends)
 - **Lautstärke**: optional setzt die App die Lautstärke des FPP beim Start einer Show oder eines Wunschs, auch nach Uhrzeit gestaffelt, und danach wieder zurück
+- **Veranstaltungsmodus**: zwischen Shows und Wünschen Musik aus einer Playlist samt Hintergrund und Tagescode, dazu regelmäßig eine Zufallsauswahl aus der Wunschliste
 - **Handbetrieb**: die App bei Veranstaltungen von Hand abschalten – aus dem FPP (Scheduler, Playlist) oder per Lesezeichen – und danach wieder einschalten
 - **Zugangsschutz**: fester Code oder ein täglich wechselnder Code, den eine Pixel-Matrix am Haus anzeigt
 - **Faire Wünsche**: Obergrenzen pro Gerät und für die Warteschlange
@@ -395,6 +396,31 @@ Mit demselben Token lässt sich ein Testmodus einschalten: Dann funktionieren di
 
 Im FPP lässt sich der Testmodus genauso wie der Handbetrieb als Command Preset anlegen (z. B. `WebControl Test an` / `WebControl Test aus`). Nicht in Chats einfügen, weil Linkvorschauen die Adresse aufrufen.
 
+### 🎪 Veranstaltungsmodus
+
+Für eine Veranstaltung (z. B. Weihnachtsmarkt, Hoffest) läuft die Anlage im Veranstaltungsmodus von selbst weiter, ohne dass jemand Shows starten muss:
+
+- **Shows und Wünsche** funktionieren wie gewohnt, aber unabhängig von den Showzeiten (wie im Testmodus, nur ohne Ablaufzeit). Sie zählen normal in der Statistik.
+- **Zufallsauswahl:** Alle `EVENT_RANDOM_INTERVAL_MINUTES` Minuten spielt die App `EVENT_RANDOM_COUNT` zufällige Lieder aus der Wunschliste (nur Einträge mit Sequenz; kürzlich gespielte kommen erst wieder dran, wenn alle einmal dran waren). Sie wartet dafür das Ende des laufenden Musikstücks ab, aber nie eine laufende Show oder einen Wunsch. Wünsche, die währenddessen eingehen, kommen direkt danach dran. Die Pause zählt ab dem Ende der letzten Zufallsauswahl.
+- **Musik dazwischen:** Läuft keine Show, kein Wunsch und keine Zufallsauswahl, spielt die App die Playlist `FPP_EVENT_MUSIC_PLAYLIST` (Standard `Musik`, nur MP3-Einträge). Dazu läuft der Hintergrund-Effekt, und der Tagescode steht an der Matrix (bei gesetztem `CODE_MATRIX_MODEL`). Ein Wunsch oder eine Show unterbricht die Musik sofort; danach startet sie von vorn. Soll sie gemischt laufen, stelle in der FPP-Playlist *Zufällig* ein.
+
+| Adresse | Wirkung |
+|---|---|
+| `/api/control/event/on?token=…` | Veranstaltungsmodus an |
+| `/api/control/event/off?token=…` | Veranstaltungsmodus aus (die Musik stoppt, eine laufende Zufallsauswahl spielt zu Ende) |
+
+| Variable | `config.json` | Bedeutung | Standard |
+|---|---|---|---|
+| `FPP_EVENT_MUSIC_PLAYLIST` | `eventMusicPlaylist` | FPP-Playlist mit der Musik für die Zeit dazwischen (nur Audio) | `Musik` |
+| `EVENT_RANDOM_INTERVAL_MINUTES` | `eventRandomIntervalMinutes` | Minuten Musik zwischen zwei Zufallsauswahlen (`0` = keine) | `15` |
+| `EVENT_RANDOM_COUNT` | `eventRandomCount` | Wie viele Lieder je Zufallsauswahl, fest (`2`) oder als Bereich (`1-2`) | `1-2` |
+| `FPP_EVENT_MUSIC_VOLUME` | `eventMusicVolume` | Lautstärke der Musik, leer = wie `FPP_SHOW_VOLUME` | leer |
+
+- Der Zustand bleibt über einen Neustart der App erhalten; er hat kein Ablaufdatum. Zum Planen eignen sich wieder Command Presets im FPP-Scheduler (`WebControl Veranstaltung an` / `… aus`).
+- Der Handbetrieb hat Vorrang: Ist er an, ruht auch der Veranstaltungsmodus.
+- Die Seite zeigt den Hinweis „Veranstaltungsmodus“, „Jetzt läuft“ nennt Musik und Zufallsauswahl als solche. Während einer Zufallsauswahl sind die Show-Knöpfe gesperrt.
+- **Geplante Shows** (`FPP_SHOW_SCHEDULE`) bleiben erhalten und starten zu ihren Uhrzeiten, im Veranstaltungsmodus auch außerhalb des Showzeitraums und in der Ruhezeit. Sie unterbrechen Musik und Zufallsauswahl; danach geht es mit Musik weiter. In den 5 Minuten vor einer geplanten Show startet keine Zufallsauswahl, damit sie nicht abgeschnitten wird.
+
 ---
 
 ## 🔊 Musik auf dem Besucher-Gerät (FalconBeat)
@@ -584,9 +610,9 @@ Antwort `200 {"ok": true}`, `403` bei falschem Code, `429` mit `retryAfter` (Sek
 
 Texte in Antworten (`message`, `locks.reason`, `note`) kommen in der Sprache der Anfrage: Cookie `fpp-lang`, sonst Header `Accept-Language`.
 
-### `GET|POST /api/control`, `/api/control/off`, `/api/control/on`, `/api/control/test/on|off`
+### `GET|POST /api/control`, `/api/control/off`, `/api/control/on`, `/api/control/test/on|off`, `/api/control/event/on|off`
 
-Handbetrieb, siehe [Handbetrieb](#-handbetrieb). Braucht `CONTROL_TOKEN`. Antwort: `{"ok": true, "enabled": false, "manualMode": true, "since": "2026-12-12T18:00:00+01:00", "changed": true}`. Antworten enthalten außerdem `testMode` und `testUntil`; `POST /api/control` nimmt auch `{"test": true, "minutes": 90}`. `GET /api/state` enthält außerdem `manualMode`, `testMode` (`{"active", "until", "untilTime"}`), `locks.manual` und `locks.test` sowie `showDurations` (Spielzeit je Knopf in Sekunden, z. B. `{"playlist1": 1326}`).
+Handbetrieb, siehe [Handbetrieb](#-handbetrieb). Braucht `CONTROL_TOKEN`. Antwort: `{"ok": true, "enabled": false, "manualMode": true, "since": "2026-12-12T18:00:00+01:00", "changed": true}`. Antworten enthalten außerdem `testMode` und `testUntil`; `POST /api/control` nimmt auch `{"test": true, "minutes": 90}` und `{"event": true}`; Antworten enthalten dann `eventMode` und `eventSince`. `GET /api/state` enthält außerdem `manualMode`, `testMode` (`{"active", "until", "untilTime"}`), `eventMode` (`{"active"}`), `locks.manual` und `locks.test` sowie `showDurations` (Spielzeit je Knopf in Sekunden, z. B. `{"playlist1": 1326}`).
 
 ### `GET /api/requests/songs`
 
