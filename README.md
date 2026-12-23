@@ -20,7 +20,7 @@ Visitors use their phones to start shows, request songs, listen to the music in 
 - [Configuration](#-configuration)
 - [Languages](#-languages)
 - [Access protection](#-access-protection)
-- [Manual mode](#-manual-mode)
+- [Manual, test and event mode](#-manual-test-and-event-mode)
 - [Music on the visitor's device (FalconBeat)](#-music-on-the-visitors-device-falconbeat)
 - [Notifications](#-notifications)
 - [Deployment](#-deployment)
@@ -29,7 +29,7 @@ Visitors use their phones to start shows, request songs, listen to the music in 
 - [FAQ](#-faq)
 - [License](#-license)
 
-More documents: [Reaching the app from the internet](docs/internet-access.md), [deploy/README.md](deploy/README.md) (reverse proxy and FalconBeat), [NOTIFICATIONS.md](NOTIFICATIONS.md) (notifications), [ARCHITECTURE.md](ARCHITECTURE.md) (internals, German), [CHANGELOG.md](CHANGELOG.md) (German).
+More documents: [Modes](docs/modes.md) (manual, test, event), [Genre filter](docs/genres.md), [Reaching the app from the internet](docs/internet-access.md), [deploy/README.md](deploy/README.md) (reverse proxy and FalconBeat), [NOTIFICATIONS.md](NOTIFICATIONS.md) (notifications), [ARCHITECTURE.md](ARCHITECTURE.md) (internals, German), [CHANGELOG.md](CHANGELOG.md) (German).
 
 ---
 
@@ -37,9 +37,9 @@ More documents: [Reaching the app from the internet](docs/internet-access.md), [
 
 ### For visitors
 
-- **Start shows**: as many show buttons as you like, each starting one FPP playlist (e.g. main show, kids' show, a retro show)
+- **Start shows**: as many show buttons as you like, each starting one FPP playlist (e.g. main show, kids' show, a retro show) and showing its playing time
 - **Request songs**: a list taken from an FPP playlist, a queue with position and estimated wait, the visitor's own requests are marked
-- **Filter by genre**: the app finds the genre of every song (tag of the audio file, otherwise online) and shows filters such as "Rock & Metal" or "Pop"
+- **Find songs**: search, sorting (A–Z, popular, shortest) and a filter by [genre](docs/genres.md) such as "Rock & Metal" or "Pop"
 - **"Now playing"**: title and time left of the current song at the top of the page
 - **Music on their own device**: one button plays the music in the browser, in sync with the light show (needs [FalconBeat](#-music-on-the-visitors-device-falconbeat))
 - **Countdown** to the next scheduled show with its type and time
@@ -55,6 +55,7 @@ More documents: [Reaching the app from the internet](docs/internet-access.md), [
 - **Background effect**: runs automatically while nothing else plays; outside show times it is left alone (e.g. as ordinary Christmas lights until late at night)
 - **Volume**: optionally the app sets the FPP volume for shows and requests, in as many time periods as you like, and turns it back afterwards
 - **Event mode**: between shows and wishes, music from a playlist with the background and daily code, plus a regular random pick from the request list
+- **Test mode**: try shows and requests outside the show times; switches itself off
 - **Manual mode**: switch the app off for events you run by hand – from FPP (scheduler, playlist) or a bookmark – and back on afterwards
 - **Access protection**: a fixed code, or a code that changes daily and is shown on a pixel matrix at the house
 - **Fair requests**: limits per device and for the whole queue
@@ -67,16 +68,16 @@ More documents: [Reaching the app from the internet](docs/internet-access.md), [
 
 ## 📸 Screenshots
 
-Taken at phone width with sample data (German interface).
+Taken at phone width with sample data.
 
 | Start page | During a requested song | Song list |
 |---|---|---|
-| <img src="docs/screenshots/main.png" width="230" alt="Start page with countdown and buttons"> | <img src="docs/screenshots/playing.png" width="230" alt="Now-playing card with time left, music button and a queue with the visitor's own requests"> | <img src="docs/screenshots/requests.png" width="230" alt="List of songs that can be requested"> |
-| Countdown to the next show, clear order of the buttons | Title and time left, "Listen", own requests with position and wait | Titles from the note of the FPP playlist |
+| <img src="docs/screenshots/en/main.png" width="230" alt="Start page with countdown and buttons"> | <img src="docs/screenshots/en/playing.png" width="230" alt="Now-playing card with time left, music button and a queue with the visitor's own requests"> | <img src="docs/screenshots/en/requests.png" width="230" alt="List of songs that can be requested"> |
+| Countdown to the next show, below it "Request a song", "Donate" and the show buttons with their playing time | Title and time left, "Listen", own requests with position and wait | Search, sorting and genre filter; titles from the note of the FPP playlist |
 
-| Daily code on the matrix | Outside show times | Donations | Statistics |
-|---|---|---|---|
-| <img src="docs/screenshots/access_code.png" width="170" alt="Dialog for the number from the matrix over the start page"> | <img src="docs/screenshots/outside_window.png" width="170" alt="Locked buttons with a note about the show period"> | <img src="docs/screenshots/donation.png" width="170" alt="Donation page with PayPal and Buy me a Coffee"> | <img src="docs/screenshots/statistics.png" width="170" alt="Statistics page with a chart"> |
+| Daily code on the matrix | Outside show times | Event mode | Donations | Statistics |
+|---|---|---|---|---|
+| <img src="docs/screenshots/en/access_code.png" width="170" alt="Dialog for the number from the matrix over the start page"> | <img src="docs/screenshots/en/outside_window.png" width="170" alt="Locked buttons with a note about the show period"> | <img src="docs/screenshots/en/event_mode.png" width="170" alt="Start page in event mode, music plays in between"> | <img src="docs/screenshots/en/donation.png" width="170" alt="Donation page with PayPal and Buy me a Coffee"> | <img src="docs/screenshots/en/statistics.png" width="170" alt="Statistics page with a chart"> |
 
 ---
 
@@ -124,28 +125,13 @@ The title shown is the **note** of the entry in the FPP playlist editor. Without
 
 ### Genre filter in the request list
 
-The app finds the genre of every song in the request playlist and shows a select box "All genres" above the list once there are at least two genres. It lists every genre found with the number of its songs, the biggest first; on a phone it opens the system's own picker. The sources, in this order:
+The app finds the genre of every song in the request playlist and shows a select box "All genres" above the list once there are at least two genres. This works by itself. To help it along:
 
-1. **Genre in brackets in the note** of the playlist entry: `Carol of the Bells ( Classic )`, `Christmas Mix ( Electronic )`, `Let It Go ( Disney's Frozen )` (→ Film & Musical). Brackets with something else, such as `( Coldplay )`, don't count. Brackets naming the artist are skipped too, even an artist with a genre word in its name such as `( For King & Country )`; the app knows the artist from the tag of the audio file or from the online recognition.
-   - Artist and genre go together, separated by `/`: `Ein bisschen Weihnachten ( Sophia / Pop )`.
-   - **Parody or cover of a band:** `( AC/DC Parody )`, `( Queen Parody )`, `( Metallica Cover )`, `( ABBA Style )` – the app looks up the genre of the band on MusicBrainz (only with `GENRE_DETECTION=auto`).
-   - If "Parody" follows a song title instead of a band (`( Party Rock Parody )`), the genre word in it counts ("Rock"). Better name the band: `( LMFAO Parody )` → Electronic & Dance. A search by song title finds cover versions as often as the original, so the app doesn't do one.
-2. **Traditional carols:** if MusicBrainz lists the composer or lyricist of the song as "traditional" (e.g. *O Tannenbaum*, *Silent Night*), it counts as a Christmas carol, whoever sings it. The same goes for songs in an FPP playlist whose name contains "Traditionell" or "Traditional".
-   - **Title and file name:** "Film", "Soundtrack", "Musical", "Disney" in the title or file name gives Film & Musical (`…-Der-König-der-Löwen-Deutscher-Original-Film.mp3`), even if the singer usually sings jazz. A medley with "Weihnacht"/"Christmas" in its title or file name is a Christmas carol, even in a playlist called "Kids".
-3. **Genre playlists on FPP:** if the song (sequence or audio file) is also in a playlist whose name is a genre (`Rock`, `Klassik`, `Kids`, `Schlager` …), that genre applies. The app reads the playlists again every 10 minutes.
-4. **Genre tag of the audio file** (ID3 for MP3, otherwise the tags of MP4/M4A/OGG). FPP reads them (`/api/media/<file>/meta`). Tags that say nothing, such as "Other" or "Miscellaneous", don't count.
-5. **Otherwise recognition online** (only with `GENRE_DETECTION=auto`):
-   - With an **AcoustID key** (`ACOUSTID_API_KEY`, free at [acoustid.org/new-application](https://acoustid.org/new-application); it must be the key of the *application*, not the personal user key of the account) the app makes an acoustic fingerprint of the audio file (`fpcalc`, included in the Docker image) and recognises the song by it, even without tags and whatever the file is called.
-   - Without a key, or when the fingerprint finds nothing, it searches [MusicBrainz](https://musicbrainz.org) for artist and title from the tags, the file name (`Coldplay - Christmas Lights.mp3`) or the note.
+- Write the **genre in brackets in the note** of the playlist entry: `Carol of the Bells ( Classic )` or `Ein bisschen Weihnachten ( Sophia / Pop )`.
+- Create **genre playlists on FPP** (`Rock`, `Klassik`, `Kids` …) that contain the song.
+- Set a free **AcoustID key** (`ACOUSTID_API_KEY`), then the app recognises songs by their acoustic fingerprint.
 
-   The genre comes from MusicBrainz (of the song, otherwise of the artist). Only the fingerprint or artist and title are sent.
-6. **Last, words in the title itself:** `80's Hits Santa Style` → Pop ("Hits"), `Jingle Bell Rock Anthem` → Rock.
-
-"Mashup", "medley" or "mix" are not a genre: `( Mashup Parody )` says nothing, `( 80s Pop Mashup )` gives Pop.
-
-The many genre names (including those from notes and playlist names) are mapped onto fixed groups: Rock & Metal, Pop, Hip-hop, Electronic & Dance, Schlager, Classical & Epic, Film & Musical, Kids, Gospel, Folk & Country, Jazz & Soul. "Christmas carols" is otherwise used only when nothing else is known, because in a Christmas show almost every song is one. Songs without a genre are listed under "Other" (always the last entry).
-
-Recognition runs in the background after the start and for new songs of the playlist. Notes and playlists apply at once and without any request outside; the results of tags and online recognition are kept in `data/genres.json`. To try again, delete an entry there (or the whole file) and restart the app. Songs nothing was found for are tried again after 14 days.
+`GENRE_DETECTION=tags` makes no requests to the internet, `off` removes the filter. All sources, their order and special cases: [docs/genres.md](docs/genres.md).
 
 ---
 
@@ -159,7 +145,7 @@ Every setting can be given in three ways. If a setting is given more than once, 
 
 The included `docker-compose.yml` loads the `.env` file; in `docker-stack.yml` the variables are written directly into the file (see [Deployment](#-deployment)).
 
-Changes take effect after the container restarts. Complete examples: [`config/config.example.json`](config/config.example.json) and [`.env.example`](.env.example) (comments in German).
+Changes in `config.json` take effect after `docker compose restart`, changes in `.env` only after `docker compose up -d` (a `restart` does not read the file again). Complete examples: [`config/config.example.json`](config/config.example.json) and [`.env.example`](.env.example) (comments in German).
 
 ### Page
 
@@ -208,7 +194,7 @@ Changes take effect after the container restarts. Complete examples: [`config/co
 
 **Volume:** With `FPP_SHOW_VOLUME` the app sets the volume for shows and requests. Write periods as `FROM-TO=PERCENT`, separated by commas, as many as you like, e.g. `16:00-18:00=90,18:00-20:00=75,20:00-21:00=50` (`16-18=90` works too, and a period may cross midnight). What counts is when a song starts: a song that is playing never gets quieter, the next period applies from the next song on. If a song starts outside all periods, the app leaves the volume as it is. `config.json` also takes a list: `[{"from": "16:00", "to": "18:00", "volume": 90}]`. A show started directly on the FPP gets this volume too. With `FPP_IDLE_VOLUME` the volume goes back once everything is over. The app uses FPP's *Volume Set* command, which doesn't rewrite FPP's settings file on every change; after losing the connection to FPP it sets the volume again. This does not affect the volume on visitors' phones (FalconBeat). Remove volume entries from the FPP scheduler when you use this, or the two will keep changing each other's setting.
 
-**Show buttons:** Every entry of `FPP_SHOWS` becomes one button on the start page, in that order, two per row and all the same size; with an odd number the last one is centred. Under the label each button shows the playing time of its playlist (e.g. "22 min"), read from FPP; FPP fills in the lengths itself for entries with a sequence or media file. Short form: `PLAYLIST=LABEL`, entries separated by `|`, e.g. `FPP_SHOWS="Show=Start the show|Kids=Kids' show|Retro"` (without a label the button reads "Start Retro"). For an icon and a short name use JSON – in `config.json` as a list, or as a JSON string in the variable:
+**Show buttons:** Every entry of `FPP_SHOWS` becomes one button on the start page, in that order, two per row below "Request a song" and "Donate" and all the same size; with an odd number the last one is centred. Under the label each button shows the playing time of its playlist (e.g. "22 min"), read from FPP; FPP fills in the lengths itself for entries with a sequence or media file. Short form: `PLAYLIST=LABEL`, entries separated by `|`, e.g. `FPP_SHOWS="Show=Start the show|Kids=Kids' show|Retro"` (without a label the button reads "Start Retro"). For an icon and a short name use JSON – in `config.json` as a list, or as a JSON string in the variable:
 
 ```json
 "shows": [
@@ -262,7 +248,7 @@ The buttons are numbered `playlist1`, `playlist2`, … in that order; these name
 
 The lead-in sequence can have music of its own (`FPP_WISH_LEAD_IN_MEDIA`). Keep the audio file as short as the sequence, because it is uploaded with every request. On the phones the music of the lead-in starts late; the requested song after it starts on time.
 
-**Title on the matrix:** With `FPP_WISH_TITLE_ON_MATRIX=true` the title of the request scrolls across the matrix during the lead-in. It uses the matrix of the [daily code](#daily-code-on-the-pixel-matrix) (`CODE_MATRIX_MODEL` and the wiring values) By default FPP draws the scrolling text itself (overlay effect *Text*, font size fitted to the matrix height): the app sends a single command and the text moves evenly pixel by pixel, whatever the network does. If FPP doesn't know the effect, the app draws it frame by frame in capital letters as before. The text covers the sequence and frees the matrix shortly before the song. The app reads the length of the lead-in sequence from FPP; if that fails, `FPP_WISH_LEAD_IN_SECONDS` applies (otherwise 8 seconds). Test it first:
+**Title on the matrix:** With `FPP_WISH_TITLE_ON_MATRIX=true` the title of the request scrolls across the matrix during the lead-in. It uses the matrix of the [daily code](#daily-code-on-the-pixel-matrix) (`CODE_MATRIX_MODEL` and the wiring values). By default FPP draws the scrolling text itself (overlay effect *Text*, font size fitted to the matrix height): the app sends a single command and the text moves evenly pixel by pixel, whatever the network does. If FPP doesn't know the effect, the app draws it frame by frame in capital letters as before. The text covers the sequence and frees the matrix shortly before the song. The app reads the length of the lead-in sequence from FPP; if that fails, `FPP_WISH_LEAD_IN_SECONDS` applies (otherwise 8 seconds). Test it first:
 
 ```bash
 python code_matrix.py --fpp http://192.168.1.100 --model Matrix --scroll --text "Last Christmas" \
@@ -341,85 +327,21 @@ If the number is mirrored or upside down, adjust the start corner or the orienta
 
 ---
 
-## 🎛️ Manual mode
+## 🚦 Manual, test and event mode
 
-For events where you run FPP by hand, switch the app off: it then leaves FPP alone until you switch it back on. While it is off the app
+| Mode | What for | Address |
+|---|---|---|
+| **Manual mode** | You run FPP yourself; the app starts nothing and touches nothing until you switch it back on | `/api/control/off`, back with `/api/control/on` |
+| **Test mode** | Try shows and requests outside the show times; switches itself off (default: after 60 minutes) | `/api/control/test/on`, `…/off` |
+| **Event mode** | For a Christmas market or yard party: music from a playlist plus regular random songs from the request list, regardless of the show times | `/api/control/event/on`, `…/off` |
 
-- starts no shows and no song requests; the buttons are locked and the page says the show is being run by hand,
-- drops the waiting requests and skips scheduled shows (they don't start late afterwards),
-- doesn't touch the background effect or the volume, and shows no access code on the matrix,
-- keeps showing what is playing, and FalconBeat keeps working.
-
-Once you switch it back on, everything runs as usual: when nothing is playing, the app starts the background effect (within show times) and sets the volume again. The switch survives a restart of the app. Notifications report each change.
-
-Set a long random token:
+To enable them, set a long random token and append it to the address, e.g. `https://lights.example.com/api/control/off?token=…`:
 
 ```bash
 CONTROL_TOKEN=a-long-random-secret   # e.g. from: openssl rand -hex 16
 ```
 
-Then call one of these addresses (without `CONTROL_TOKEN` they answer 404):
-
-| Address | Effect |
-|---|---|
-| `/api/control/off?token=…` | Manual mode on (the app keeps out) |
-| `/api/control/on?token=…` | The app takes over again |
-| `/api/control?token=…` | Only shows the current state |
-
-The token can also be sent as `Authorization: Bearer …` or `X-Control-Token`; `POST /api/control` with `{"enabled": false}` works too. Wrong tokens count as failed attempts like a wrong access code.
-
-**From FPP itself:** FPP can call such an address with its *URL* command.
-
-1. In FPP under *Content Setup → Command Presets* add two presets, e.g. `WebControl off` and `WebControl on`, each with the command **URL**, method **GET** and the address, e.g. `https://lights.example.com/api/control/off?token=…`. FPP has to reach the app at that address.
-2. Use them where it fits:
-   - **Scheduler:** for a planned event add a scheduler entry of type *Command* with the command **Trigger Command Preset** running `WebControl off` before it and one running `WebControl on` afterwards.
-   - **Playlist:** a *Command* entry (**Trigger Command Preset**) at the start of your event playlist (and `WebControl on` at its end).
-   - **By hand:** a playlist that contains only the command, e.g. `WebControl off`; start it on the FPP status page when needed.
-
-**From the phone:** save the addresses as bookmarks. Keep them to yourself: whoever knows the token can switch the app off.
-
-### 🧪 Test mode
-
-With the same token you can switch on a test mode: the show buttons and song wishes then also work outside the show times (quiet hours and outside the show period), so you can try them out live. The access code also appears on the matrix. The page shows a "Test mode until …" notice.
-
-| Address | Effect |
-|---|---|
-| `/api/control/test/on?token=…` | Test mode on (for `TEST_MODE_MINUTES`, default 60 minutes; calling it again extends it) |
-| `/api/control/test/on?token=…&minutes=120` | Test mode for a duration of your choice (1–720 minutes) |
-| `/api/control/test/off?token=…` | Test mode off |
-
-- It switches itself off when the time is up, also across a restart of the app.
-- Everything else stays as usual: lock while a show runs, wish limits, access code and scheduled shows. The show-end check only applies within the show times.
-- Shows and wishes that were only possible because of test mode are kept out of the statistics. Notifications are sent, so you can test those too.
-- If test mode ends outside the show times, the app drops wishes still waiting; whatever plays now runs to its end.
-- Manual mode wins: while it is on, everything stays locked.
-
-In FPP you can set up test mode as Command Presets just like manual mode (e.g. `WebControl test on` / `WebControl test off`). Don't paste them into chats, since link previews open the address.
-
-### 🎪 Event mode
-
-For an event (e.g. a Christmas market or a yard party) the event mode keeps the display going on its own, without anyone starting shows:
-
-- **Shows and wishes** work as usual, but regardless of the show times (like test mode, just without an end). They count in the statistics as usual.
-- **Random pick:** Every `EVENT_RANDOM_INTERVAL_MINUTES` minutes the app plays `EVENT_RANDOM_COUNT` random songs from the request list (only entries with a sequence; recently played ones only come again once all have had their turn). It waits for the end of the current music track, but never interrupts a show or a wish. Wishes made meanwhile play right after it. The pause counts from the end of the last random pick.
-- **Music in between:** When no show, wish or random pick plays, the app plays the playlist `FPP_EVENT_MUSIC_PLAYLIST` (default `Musik`, MP3 entries only). The background effect runs with it, and the daily code is on the matrix (with `CODE_MATRIX_MODEL` set). A wish or show stops the music at once; afterwards it starts from the top. To shuffle it, enable *Randomize* in the FPP playlist.
-
-| Address | Effect |
-|---|---|
-| `/api/control/event/on?token=…` | Event mode on |
-| `/api/control/event/off?token=…` | Event mode off (the music stops, a running random pick plays to its end) |
-
-| Variable | `config.json` | Meaning | Default |
-|---|---|---|---|
-| `FPP_EVENT_MUSIC_PLAYLIST` | `eventMusicPlaylist` | FPP playlist with the music for the time in between (audio only) | `Musik` |
-| `EVENT_RANDOM_INTERVAL_MINUTES` | `eventRandomIntervalMinutes` | Minutes of music between two random picks (`0` = none) | `15` |
-| `EVENT_RANDOM_COUNT` | `eventRandomCount` | Songs per random pick, fixed (`2`) or a range (`1-2`) | `1-2` |
-| `FPP_EVENT_MUSIC_VOLUME` | `eventMusicVolume` | Volume of the music, empty = like `FPP_SHOW_VOLUME` | empty |
-
-- The setting survives a restart of the app; it has no end time. To plan it, use command presets in the FPP scheduler again (`WebControl event on` / `… off`).
-- Manual mode wins: while it is on, the event mode rests too.
-- The page shows an "Event mode" notice, and "Now playing" names music and random picks as such. During a random pick the show buttons are locked.
-- **Scheduled shows** (`FPP_SHOW_SCHEDULE`) stay and start at their times, in event mode also outside the show period and in the quiet hours. They interrupt music and random picks; afterwards the music goes on. In the 5 minutes before a scheduled show no random pick starts, so it isn't cut off.
+Save the addresses as bookmarks or let FPP call them (scheduler, playlist). Details, setup in FPP and all settings: [docs/modes.md](docs/modes.md).
 
 ---
 
@@ -445,7 +367,7 @@ Good to know:
 
 ## 🔔 Notifications
 
-On show starts and song requests the app can send notifications: via **ntfy**, **MQTT**, **Home Assistant** or a **webhook**. The quickest way to start is ntfy:
+On show starts, song requests and when a [mode](docs/modes.md) is switched, the app can send notifications: via **ntfy**, **MQTT**, **Home Assistant** or a **webhook**. The quickest way to start is ntfy:
 
 ```json
 {
@@ -583,7 +505,7 @@ The optional `X-Device-Id` header (an anonymous ID of the browser) marks the vis
     "reason": "A request is playing – shows can't be started.",
     "showPeriod": { "startDate": "12/1/2026", "endDate": "1/6/2027", "startTime": "4:30 PM", "endTime": "9:00 PM" }
   },
-  "nextShow": { "time": "2026-12-01T17:00:00+01:00", "playlist": "Kids", "label": "Kids", "kind": "playlist2" },
+  "nextShow": { "time": "2026-12-01T17:00:00+01:00", "playlist": "Kids", "label": "Kids", "kind": "playlist2", "name": "kids' show" },
   "scheduledShowActive": false,
   "scheduledShowsEnabled": true,
   "falconbeat": { "available": true },
@@ -592,7 +514,7 @@ The optional `X-Device-Id` header (an anonymous ID of the browser) marks the vis
 }
 ```
 
-`nowPlaying.kind` is `show` or `wish` (a request). `waitSeconds` is `null` while a main show plays, because its remaining length isn't known.
+`nowPlaying.kind` is `show` or `wish` (a request); in event mode also `music` or `random` (random pick). `waitSeconds` is `null` while a main show plays, because its remaining length isn't known.
 
 ### `POST /api/access`
 
@@ -612,7 +534,7 @@ Response `200 {"ok": true}`, `403` for a wrong code, `429` with `retryAfter` (se
 
 ### `GET|POST /api/control`, `/api/control/off`, `/api/control/on`, `/api/control/test/on|off`, `/api/control/event/on|off`
 
-Manual mode, see [Manual mode](#-manual-mode). Needs `CONTROL_TOKEN`. Response: `{"ok": true, "enabled": false, "manualMode": true, "since": "2026-12-12T18:00:00+01:00", "changed": true}`. Responses also carry `testMode` and `testUntil`; `POST /api/control` takes `{"test": true, "minutes": 90}` and `{"event": true}` as well; responses then carry `eventMode` and `eventSince`. `GET /api/state` also has `manualMode`, `testMode` (`{"active", "until", "untilTime"}`), `eventMode` (`{"active"}`), `locks.manual` and `locks.test`, and `showDurations` (playing time per button in seconds, e.g. `{"playlist1": 1326}`).
+Manual, test and event mode, see [Modes](docs/modes.md). Needs `CONTROL_TOKEN`. Response: `{"ok": true, "enabled": false, "manualMode": true, "since": "2026-12-12T18:00:00+01:00", "changed": true}`. Responses also carry `testMode` and `testUntil`; `POST /api/control` takes `{"test": true, "minutes": 90}` and `{"event": true}` as well; responses then carry `eventMode` and `eventSince`. `GET /api/state` also has `manualMode`, `testMode` (`{"active", "until", "untilTime"}`), `eventMode` (`{"active"}`), `locks.manual` and `locks.test`, and `showDurations` (playing time per button in seconds, e.g. `{"playlist1": 1326}`).
 
 ### `GET /api/requests/songs`
 
@@ -637,7 +559,7 @@ Only the title counts. It must be in the request playlist; the server finds the 
 | `200` | Success |
 | `400` | Invalid request, e.g. the song isn't on the request list |
 | `403` | Access code missing or wrong |
-| `409` | Not possible: already requested, queue full, per-device limit reached, buttons locked |
+| `409` | Not possible: already requested, queue full, per-device limit reached, buttons locked, would run past the end of the show time |
 | `429` | Too many wrong codes |
 | `502` | FPP not reachable or start failed |
 
@@ -667,7 +589,7 @@ fpp-web-control/
 │   ├── icons/              # App icons for the home screen and installing
 │   └── LICENSES.md         # Licenses of the bundled files
 ├── deploy/                 # Reverse proxy guide and Traefik templates
-├── docs/                   # Guides (internet access) and screenshots
+├── docs/                   # Guides (internet access, modes, genres) and screenshots
 ├── config/config.example.json
 ├── docker-entrypoint.sh    # Creates config.js at start
 ├── Dockerfile, requirements.txt

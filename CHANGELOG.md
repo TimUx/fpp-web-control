@@ -11,6 +11,25 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ---
 
+## [1.15.0] - 2026-12-23
+
+### Changed
+- **Startseite, neue Reihenfolge der Knöpfe:** „Lied wünschen“ steht jetzt ganz oben, darunter „Spenden“, dann die Show-Knöpfe. „Spenden“ stand bisher unter der Warteschlange; bei geöffneter Wunschliste ist der Knopf ausgeblendet.
+- **Dokumentation überarbeitet:** Alle Screenshots sind neu, jetzt auch auf Englisch und mit dem Veranstaltungsmodus. Die Betriebsarten (`docs/modes.de.md`) und der Genre-Filter (`docs/genres.de.md`) haben eigene Seiten, die README ist kürzer. `NOTIFICATIONS.de.md` ist gestrafft; `ARCHITECTURE.md` und `CONTRIBUTING.md` sind auf dem aktuellen Stand.
+- **Beispielkonfigurationen:** `docker-stack.yml` und `config.example.json` enthalten jetzt auch die neueren Einstellungen (`FPP_SHOWS`, Sprache, Lautstärke, Betriebsarten, Vorspann).
+
+### Fixed
+- **Falsche Angaben in der Benachrichtigungs-Anleitung:** Änderungen in `.env` brauchen `docker compose up -d`, ein `restart` liest die Datei nicht neu ein. Die Beispiele für Signal, Telegram und Nextcloud Talk sind entfernt, weil diese Dienste das Format der App nicht direkt annehmen.
+
+---
+
+## [1.14.1] - 2026-12-12
+
+### Changed
+- gunicorn 27.0.1 (bisher 26.2.0).
+
+---
+
 ## [1.14.0] - 2026-12-05
 
 ### Added

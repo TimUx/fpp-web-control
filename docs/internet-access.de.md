@@ -11,14 +11,14 @@ Besucher stehen vor deinem Haus und nutzen die **mobilen Daten** ihres Handys, n
 - [Grundregel: nur die Web-App geht ins Internet](#-grundregel-nur-die-web-app-geht-ins-internet)
 - [Welcher Weg passt?](#-welcher-weg-passt)
 - [Schritt 0: Internetanschluss prüfen](#-schritt-0-internetanschluss-prüfen)
-- [Weg A: Cloudflare Tunnel (ohne Portfreigabe)](#-weg-a-cloudflare-tunnel-ohne-portfreigabe)
+- [Weg A: Cloudflare Tunnel (ohne Portfreigabe)](#️-weg-a-cloudflare-tunnel-ohne-portfreigabe)
 - [Weg B: eigene Domain oder DynDNS + Portfreigabe + Reverse Proxy](#-weg-b-eigene-domain-oder-dyndns--portfreigabe--reverse-proxy)
 - [Weg C: Tailscale Funnel (schnell, ohne Domain)](#-weg-c-tailscale-funnel-schnell-ohne-domain)
-- [Weg D: kleiner Cloud-Server als Relais (VPS + WireGuard)](#-weg-d-kleiner-cloud-server-als-relais-vps--wireguard)
+- [Weg D: kleiner Cloud-Server als Relais (VPS + WireGuard)](#️-weg-d-kleiner-cloud-server-als-relais-vps--wireguard)
 - [FalconBeat (Musik am Handy) über das Internet](#-falconbeat-musik-am-handy-über-das-internet)
 - [Sicherheits-Checkliste](#-sicherheits-checkliste)
 - [Von außen testen](#-von-außen-testen)
-- [Fehlersuche](#-fehlersuche)
+- [Fehlersuche](#️-fehlersuche)
 
 ---
 

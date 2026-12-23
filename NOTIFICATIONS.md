@@ -7,6 +7,7 @@ Get push notifications on your phone when visitors control your light show!
 FPP Web Control can notify you automatically when:
 - 🎄 a visitor starts a show
 - 🎵 a visitor requests a song
+- 🚦 a [mode](docs/modes.md) is switched (manual, test or event mode)
 
 ---
 
@@ -21,7 +22,8 @@ FPP Web Control can notify you automatically when:
 >   the variables are written directly into the file),
 > - as a **Docker secret** via `<VARIABLE>_FILE`, e.g. `NOTIFY_NTFY_TOKEN_FILE=/run/secrets/ntfy_token`.
 >
-> A value in `config.json` takes precedence. Changes take effect after the container restarts.
+> A value in `config.json` takes precedence. Changes in `config.json` take effect after `docker compose restart`,
+> changes in `.env` only after `docker compose up -d` (a `restart` does not read the file again).
 > In preview mode no notifications are sent.
 >
 > **Language:** title and text of the notifications use `APP_DEFAULT_LANGUAGE` (default `en`),
@@ -59,7 +61,7 @@ FPP Web Control can notify you automatically when:
 
 **Home Assistant users**: **MQTT** or **webhook** for a seamless integration.
 
-**Advanced users**: a **generic webhook** for your own systems (Signal, Telegram, etc.).
+**Advanced users**: a **generic webhook** for your own systems.
 
 ---
 
@@ -110,10 +112,9 @@ NOTIFY_NTFY_TOPIC=smith-lightshow-2026-xyz  # your topic
 NOTIFY_NTFY_TOKEN=your_access_token
 ```
 
-### Step 5: restart the container
+### Step 5: apply the settings
 
 ```bash
-docker compose down
 docker compose up -d
 ```
 
@@ -167,7 +168,7 @@ NOTIFY_MQTT_TOPIC=fpp-control/notifications
 NOTIFY_MQTT_USE_TLS=false                 # true for an encrypted connection
 ```
 
-Then `docker compose restart`.
+Then `docker compose up -d`.
 
 #### Step 4: create a Home Assistant automation
 
@@ -231,7 +232,7 @@ Your broker must support TLS and have certificates configured.
 ### Option B: Home Assistant webhook
 
 1. **Create the webhook**: Settings → Automations & scenes → Add automation → trigger **Webhook**, webhook ID e.g. `fpp_control_notification`. The URL is `http://homeassistant.local:8123/api/webhook/fpp_control_notification`.
-2. **Create a long-lived access token**: your profile (bottom left) → **Long-lived access tokens** → **Create token**, name `FPP Web Control`. Copy it – it is shown only once.
+2. **Create a long-lived access token**: your profile (bottom left) → **Security** → **Long-lived access tokens** → **Create token**, name `FPP Web Control`. Copy it – it is shown only once.
 3. **Configure FPP Web Control:**
 
    ```bash
@@ -255,41 +256,6 @@ Your broker must support TLS and have certificates configured.
 
 ## 🔧 Other notification methods
 
-All of these use the generic webhook. The app sends its own JSON payload (see below); services that expect a different format may need a small adapter in between (e.g. an n8n or Node-RED flow).
-
-### Signal (via [signal-cli-rest-api](https://github.com/bbernhard/signal-cli-rest-api))
-
-```bash
-NOTIFY_ENABLED=true
-NOTIFY_WEBHOOK_ENABLED=true
-NOTIFY_WEBHOOK_URL=http://signal-api:8080/v2/send
-NOTIFY_WEBHOOK_METHOD=POST
-NOTIFY_WEBHOOK_HEADERS={"Content-Type": "application/json"}
-```
-
-### Telegram bot
-
-1. In Telegram, message **@BotFather**, send `/newbot`, choose a name, copy the **bot token**.
-2. Find your chat ID (e.g. with @userinfobot).
-
-```bash
-NOTIFY_ENABLED=true
-NOTIFY_WEBHOOK_ENABLED=true
-NOTIFY_WEBHOOK_URL=https://api.telegram.org/bot<BOT_TOKEN>/sendMessage?chat_id=<CHAT_ID>
-NOTIFY_WEBHOOK_METHOD=POST
-NOTIFY_WEBHOOK_HEADERS={"Content-Type": "application/json"}
-```
-
-### Nextcloud Talk
-
-```bash
-NOTIFY_ENABLED=true
-NOTIFY_WEBHOOK_ENABLED=true
-NOTIFY_WEBHOOK_URL=https://your-nextcloud.example/ocs/v2.php/apps/spreed/api/v1/bot/<TOKEN>/message
-NOTIFY_WEBHOOK_METHOD=POST
-NOTIFY_WEBHOOK_HEADERS={"Content-Type": "application/json", "OCS-APIRequest": "true"}
-```
-
 ### Generic webhook
 
 ```bash
@@ -299,6 +265,10 @@ NOTIFY_WEBHOOK_URL=https://your-api.example/notifications
 NOTIFY_WEBHOOK_METHOD=POST          # or GET: the data is then sent as query parameters
 NOTIFY_WEBHOOK_HEADERS={"Authorization": "Bearer YOUR_TOKEN", "Content-Type": "application/json"}
 ```
+
+### Signal, Telegram, Nextcloud Talk and others
+
+These services expect their own format and don't accept the app's payload directly. Put an automation tool in between: let the generic webhook call a flow in [n8n](https://n8n.io/) or [Node-RED](https://nodered.org/) (or use a Home Assistant automation) and pass on `title` and `message` from there.
 
 ---
 
@@ -313,7 +283,7 @@ Every notification carries a JSON payload with this structure (texts in `APP_DEF
   "title": "Main show started",
   "message": "A visitor started “show 1”.",
   "action_type": "show_start",
-  "timestamp": "2026-12-24T18:00:00+01:00",
+  "timestamp": "2026-12-24T18:00:00.123456",
   "site_name": "Smith Light Show",
   "playlist": "show 1",
   "playlist_type": "playlist1"
@@ -327,7 +297,7 @@ Every notification carries a JSON payload with this structure (texts in `APP_DEF
   "title": "New song request",
   "message": "A visitor requested: “Jingle Bells” (length: 3:25)\nPosition in the queue: 2",
   "action_type": "song_request",
-  "timestamp": "2026-12-24T18:05:15+01:00",
+  "timestamp": "2026-12-24T18:05:15.123456",
   "site_name": "Smith Light Show",
   "song_title": "Jingle Bells",
   "duration": 205,
@@ -337,22 +307,27 @@ Every notification carries a JSON payload with this structure (texts in `APP_DEF
 }
 ```
 
+The Home Assistant webhook gets `title` and `message` at the top level and all fields once more under `data` (e.g. `trigger.json.data.action_type`). ntfy only gets title and text, with `action_type` as the tag.
+
 ### Fields
 
 | Field | Type | Description | Always present |
 |------|-----|-------------|----------------|
 | `title` | string | Short title | ✅ yes |
 | `message` | string | Full message | ✅ yes |
-| `action_type` | string | `show_start` or `song_request` | ✅ yes |
-| `timestamp` | string | ISO timestamp | ✅ yes |
+| `action_type` | string | `show_start`, `song_request`, `control`, `test_mode` or `event_mode` | ✅ yes |
+| `timestamp` | string | ISO timestamp (local time) | ✅ yes |
 | `site_name` | string | Name of the show (`SITE_NAME`) | ✅ yes |
 | `playlist` | string | Playlist name | only for `show_start` |
-| `playlist_type` | string | `playlist1` or `playlist2` | only for `show_start` |
+| `playlist_type` | string | Button name: `playlist1`, `playlist2`, … | only for `show_start` |
 | `song_title` | string | Song title | only for `song_request` |
 | `duration` | number | Length in seconds | only for `song_request` |
 | `queue_position` | number | Position in the queue | only for `song_request` |
 | `sequence_name` | string | FSEQ file name | only for `song_request` |
 | `media_name` | string | Audio file name | only for `song_request` |
+| `enabled` | boolean | `false` = manual mode is on | only for `control` |
+| `active` | boolean | Mode is on | only for `test_mode` and `event_mode` |
+| `until` | string | End of the test mode, otherwise `null` | only for `test_mode` |
 
 ---
 
@@ -360,12 +335,12 @@ Every notification carries a JSON payload with this structure (texts in `APP_DEF
 
 ### Notifications don't arrive
 
-1. **Check the logs:** `docker compose logs -f fpp-control`. Look for `send_notification called:`, `ntfy.sh notification sent successfully`, `Failed to send ntfy notification`, `MQTT publish failed with return code: X`.
-2. **Check the configuration:** `docker compose exec fpp-control env | grep NOTIFY` – `NOTIFY_ENABLED=true`, at least one method enabled, topic/URL set.
+1. **Check the logs:** `docker compose logs -f fpp-control`. Only errors are logged, e.g. `Failed to send ntfy notification`, `ntfy.sh notification failed: HTTP …`, `MQTT publish failed with return code: X`, `Failed to connect to MQTT broker`.
+2. **Check the configuration:** `docker compose exec fpp-control env | grep NOTIFY` – `NOTIFY_ENABLED=true`, at least one method enabled, topic/URL set. Values from `config.json` don't show up here.
 3. **Common problems:**
    - **"Connection error" or "Timeout"** – usually DNS inside the container. Test with `docker compose exec fpp-control getent hosts ntfy.sh`; if needed set DNS servers in the Compose file (`dns: [1.1.1.1, 8.8.8.8]`) and recreate the container.
    - **"HTTP 404" or "HTTP 403"** – wrong topic name or URL, or a protected topic without token.
-   - **No log lines at all** – notifications are not enabled (`NOTIFY_ENABLED` and a method's `…_ENABLED`).
+   - **Nothing arrives and no error in the log** – notifications are not enabled (`NOTIFY_ENABLED` and a method's `…_ENABLED`).
    - **MQTT doesn't connect** – wrong broker data or a firewall. Test from outside the container: `mosquitto_pub -h 192.168.1.100 -p 1883 -u user -P password -t test -m "Test"`. With TLS the port is usually 8883.
 4. **Manual test from the container:**
 
@@ -394,7 +369,7 @@ With `PREVIEW_MODE=true` **no** notifications are sent. To test notifications wi
 
 ---
 
-## 🎛️ Several methods at once
+## 🔀 Several methods at once
 
 You can enable several methods in parallel:
 
