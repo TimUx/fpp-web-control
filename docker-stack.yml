@@ -25,17 +25,24 @@ services:
       SITE_DESCRIPTION: "Lichtershow starten, Lieder wünschen und die Musik direkt am Handy hören."
       # Optional: vollständige URL eines Vorschaubilds für geteilte Links
       SITE_IMAGE_URL: ""
-      BUTTON_PLAYLIST_1: "Show starten"
-      BUTTON_PLAYLIST_2: "Kids-Show starten"
+      # Sprache: auto = Browsersprache mit Umschalter, oder fest de / en
+      APP_LANGUAGE: "auto"
+      # Für andere Browsersprachen und für Benachrichtigungen
+      APP_DEFAULT_LANGUAGE: "de"
       PREVIEW_MODE: "false"
 
       # ── FPP und Playlists ──────────────────────────────────────────
       FPP_BASE_URL: "http://192.168.1.100"
-      FPP_PLAYLIST_1: "Show"
-      FPP_PLAYLIST_2: "Kids"
+      # Weitere Adressen desselben FPP (z. B. WLAN), kommagetrennt
+      FPP_FALLBACK_URLS: ""
+      # Show-Knöpfe: PLAYLIST=BESCHRIFTUNG, mit | getrennt (Symbole per JSON, siehe README)
+      FPP_SHOWS: "Show=Show starten|Kids=Kids-Show starten"
       FPP_PLAYLIST_REQUESTS: "wishlist"
       # FPP-Effekt im Leerlauf (leer = keiner)
       FPP_BACKGROUND_EFFECT: "background"
+      # Lautstärke während Shows/Wünschen und danach (leer = nicht ändern)
+      FPP_SHOW_VOLUME: ""
+      FPP_IDLE_VOLUME: ""
       FPP_POLL_INTERVAL_MS: "15000"
       CLIENT_STATUS_POLL_MS: "10000"
 
@@ -44,8 +51,11 @@ services:
       FPP_SHOW_END_DATE: "2027-01-06"
       FPP_SHOW_START_TIME: "16:30"
       FPP_SHOW_END_TIME: "21:00"
+      # Nichts starten, was über das Ende hinaus laufen würde (Puffer in Minuten)
+      FPP_SHOW_END_CHECK: "true"
+      FPP_SHOW_END_TOLERANCE_MINUTES: "5"
       SCHEDULED_SHOWS_ENABLED: "true"
-      # UHRZEIT=PLAYLIST, kommagetrennt (playlist1, playlist2 oder FPP-Playlist-Name)
+      # UHRZEIT=PLAYLIST, kommagetrennt (playlist1, playlist2, … wie in FPP_SHOWS, oder FPP-Playlist-Name)
       FPP_SHOW_SCHEDULE: "17:00=playlist2,19:00=playlist1"
 
       # ── Zugangsschutz ──────────────────────────────────────────────
@@ -61,6 +71,14 @@ services:
       CODE_MATRIX_START_CORNER: ""
       ACCESS_HINT: ""
 
+      # ── Betriebsarten (siehe docs/modes.de.md) ─────────────────────
+      # Token als Secret, siehe CONTROL_TOKEN_FILE unten.
+      TEST_MODE_MINUTES: "60"
+      FPP_EVENT_MUSIC_PLAYLIST: "Musik"
+      EVENT_RANDOM_INTERVAL_MINUTES: "15"
+      EVENT_RANDOM_COUNT: "1-2"
+      FPP_EVENT_MUSIC_VOLUME: ""
+
       # ── Musik auf dem Besucher-Gerät (FalconBeat) ──────────────────
       FALCONBEAT_MODE: "auto"
       # Im selben Overlay-Netz z. B. http://falconbeat (leer = Adresse aus dem FPP-Plugin)
@@ -71,6 +89,12 @@ services:
       MAX_WISHES_PER_DEVICE: "2"
       MAX_QUEUE_LENGTH: "10"
       STATISTICS_RETENTION_DAYS: "0"
+      # Vorspann vor Wünschen (sinnvoll mit FalconBeat): Sequenz oder Pause in Sekunden
+      FPP_WISH_LEAD_IN_SEQUENCE: ""
+      FPP_WISH_LEAD_IN_MEDIA: ""
+      FPP_WISH_LEAD_IN_SECONDS: "0"
+      # Titel des Wunschs während des Vorspanns an der Matrix
+      FPP_WISH_TITLE_ON_MATRIX: "false"
       GENRE_DETECTION: "auto"
       ACOUSTID_API_KEY: ""
 
@@ -113,6 +137,7 @@ services:
       DONATION_POOL_ID_FILE: /run/secrets/fpp_donation_pool_id
       NOTIFY_NTFY_TOKEN_FILE: /run/secrets/fpp_ntfy_token
       # Weitere mögliche Secrets:
+      # CONTROL_TOKEN_FILE: /run/secrets/fpp_control_token
       # CODE_SECRET_FILE: /run/secrets/fpp_code_secret
       # NOTIFY_MQTT_PASSWORD_FILE: /run/secrets/fpp_mqtt_password
       # NOTIFY_HOMEASSISTANT_TOKEN_FILE: /run/secrets/fpp_ha_token

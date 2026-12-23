@@ -44,7 +44,7 @@ Wenn du einen Bug findest:
 
 **Beispiel:**
 
-```markdown
+````markdown
 ### Bug: Liedwunsch-Button bleibt nach Klick deaktiviert
 
 **Beschreibung:**
@@ -52,24 +52,24 @@ Nach dem Klick auf einen Liedwunsch-Button bleibt dieser deaktiviert,
 auch wenn der Song bereits in der Queue ist.
 
 **Schritte zur Reproduktion:**
-1. Öffne die Liedwunsch-Seite
-2. Klicke auf einen Song
-3. Gehe zurück zur Liedwunsch-Seite
+1. Tippe auf „Lied wünschen“
+2. Wünsche ein Lied
+3. Öffne die Wunschliste erneut
 4. Der Button ist immer noch deaktiviert
 
 **Erwartetes Verhalten:**
 Button sollte wieder aktiviert werden, sobald der Song in der Queue ist.
 
 **Umgebung:**
-- FPP Web Control: v1.0.0
-- FPP: 7.5
-- Browser: Chrome 120 (Android)
+- FPP Web Control: v1.15.0
+- FPP: 10.4
+- Browser: Chrome (Android)
 
 **Logs:**
 ```
 [Logs hier einfügen]
 ```
-```
+````
 
 ### 💡 Feature-Vorschläge
 
@@ -114,7 +114,7 @@ Dokumentation ist genauso wichtig wie Code!
 - **Unklare Abschnitte** verbessern
 - **Beispiele** hinzufügen
 - **Screenshots** aktualisieren
-- **Übersetzungen** (aktuell nur Deutsch)
+- **Übersetzungen** (Deutsch und Englisch vorhanden; weitere Sprachen als `i18n/<code>.json`)
 
 Kleine Änderungen können direkt als Pull Request eingereicht werden.
 
@@ -136,7 +136,7 @@ Du möchtest Code beitragen? Super!
 
 ### Voraussetzungen
 
-- **Python 3.11+** (empfohlen: 3.12)
+- **Python 3.11+**
 - **Git**
 - **Docker & Docker Compose** (optional, für Testing)
 - **Falcon Player (FPP)** im Netzwerk oder Preview-Modus
@@ -302,7 +302,7 @@ Fixes #38
 
 ## Testing
 
-- [ ] Lokal getestet mit Python 3.12
+- [ ] Lokal getestet
 - [ ] Docker-Build erfolgreich
 - [ ] Preview-Modus getestet
 - [ ] Mit echtem FPP getestet
@@ -359,7 +359,7 @@ Nach erfolgreichem Review wird der PR gemerged.
   from flask import Flask, jsonify
   
   # Local
-  from .utils import helper_function
+  import i18n
   ```
 
 **Type Hints verwenden:**
@@ -537,10 +537,11 @@ const fetchState = async () => {
 - [ ] **Browser-Konsole**: keine Fehler, keine Verstöße gegen die Content-Security-Policy
 
 - [ ] **Mit FPP**: Alle Features testen
-  - Show-Start (Playlist 1 & 2)
+  - Show-Start (alle Show-Knöpfe)
   - Liedwunsch
   - Queue-Verwaltung
   - Scheduled Shows
+  - Handbetrieb, Testmodus, Veranstaltungsmodus
   - Statistiken
   - Zugangscode (fest und Tagescode an der Matrix), Sperre nach Fehlversuchen
   - Musik auf dem Gerät (FalconBeat), falls vorhanden
@@ -600,7 +601,10 @@ def test_api_state(client):
 
 Bei Code-Änderungen **immer** Dokumentation prüfen:
 
-- **README.md**: Features, Configuration, API
+- **README.md** / **README.de.md**: Features, Konfiguration, API (immer beide Sprachen)
+- **docs/**: Betriebsarten, Genre-Filter, Internet-Zugang (je englisch und `.de.md`)
+- **.env.example**, **config/config.example.json**, **docker-stack.yml**: neue Einstellungen ergänzen
+- **CHANGELOG.md**: jede nennenswerte Änderung (deutsch)
 - **NOTIFICATIONS.md** / **NOTIFICATIONS.de.md**: Benachrichtigungs-Setup (englisch / deutsch)
 - **Übersetzungen**: `i18n/<sprache>.json`; neue Texte immer in `de.json` und `en.json` anlegen
 - **ARCHITECTURE.md**: Technische Details
@@ -608,13 +612,13 @@ Bei Code-Änderungen **immer** Dokumentation prüfen:
 
 ### Dokumentations-Guidelines
 
-**Sprache**: Deutsch (primär), Englisch für Code-Kommentare OK
+**Sprache**: README, NOTIFICATIONS und die Anleitungen unter `docs/` und `deploy/` gibt es auf Englisch und Deutsch (`.de.md`); ARCHITECTURE, CONTRIBUTING und CHANGELOG nur auf Deutsch. Code-Kommentare auf Englisch.
 
 **Struktur**:
 - Klare Überschriften
 - Kurze Absätze
 - Code-Beispiele
-- Screenshots bei UI-Änderungen
+- Screenshots bei UI-Änderungen: 390 px Breite, 1,5-fache Auflösung, nur Beispieldaten; deutsch in `docs/screenshots/`, englisch in `docs/screenshots/en/`
 
 **Markdown-Style**:
 - Überschriften: `#`, `##`, `###` (nicht unterstrichen)

@@ -35,7 +35,7 @@ FPP Web Control sitzt zwischen den Besuchern und dem Falcon Player (FPP). Besuch
 
 | Bereich | Eingesetzt |
 |---|---|
-| Backend | Python 3.11, Flask, Gunicorn (1 Worker, 8 Threads), requests, paho-mqtt (optional) |
+| Backend | Python (ab 3.11, im Docker-Image 3.15), Flask, Gunicorn (1 Worker, 8 Threads), requests, paho-mqtt (optional) |
 | Frontend | HTML, CSS und JavaScript ohne Framework und ohne Build-Schritt; Chart.js nur auf der Statistikseite |
 | Betrieb | Docker; Konfiguration über `config.json`, Umgebungsvariablen oder Docker Secrets |
 
@@ -96,10 +96,11 @@ Alle Threads starten beim Import von `app.py` (`boot_threads()`).
 
 | Thread | Takt | Aufgabe |
 |---|---|---|
+| `genre-prefetch` | einmal nach dem Start | Genres der Wunschlieder ermitteln, damit der Filter für die ersten Besucher bereitsteht (nicht bei `GENRE_DETECTION=off`) |
 | `status_worker` | 15 s im Leerlauf, 5 s wenn etwas läuft oder wartet; nach einer Aktion nach 3 s geweckt | FPP-Status holen, „Jetzt läuft“ bestimmen, Warteschlange weiterschalten, Hintergrund-Effekt wieder starten, Lautstärke setzen; im Veranstaltungsmodus Musik-Playlist und Zufallslieder (`__event_random__`) starten |
 | `scheduler_worker` | 1 s | Startet geplante Shows zur eingestellten Uhrzeit |
-| `falconbeat_worker` | 30 s | Prüft, ob Musik im Browser angeboten werden kann |
-| `code_display_worker` | 1,5 s während der Showzeiten | Zeigt den Tagescode an der Matrix, solange der FPP im Leerlauf ist oder nur die Musik des Veranstaltungsmodus spielt (nur bei gesetztem `CODE_MATRIX_MODEL`) |
+| `falconbeat_worker` | 30 s (Plugin am FPP: alle 2 Minuten) | Prüft, ob Musik im Browser angeboten werden kann (nicht bei `FALCONBEAT_MODE=off`) |
+| `code_display_worker` | 1,5 s während der Showzeiten; während ein Lied läuft, erst kurz vor dessen Ende wieder | Zeigt den Tagescode an der Matrix, solange der FPP im Leerlauf ist oder nur die Musik des Veranstaltungsmodus spielt (nur bei gesetztem `CODE_MATRIX_MODEL`) |
 
 Netzwerkzugriffe geschehen außerhalb der Sperre `state_lock`, damit `/api/state` nie auf den FPP warten muss.
 
@@ -116,7 +117,8 @@ Netzwerkzugriffe geschehen außerhalb der Sperre `state_lock`, damit `/api/state
 | `POST /api/access` | Zugangscode prüfen |
 | `POST /api/show` | Show starten (`type` = Knopf-Name `playlist1` …; die Knöpfe kommen aus `SHOWS`, erzeugt aus `FPP_SHOWS` oder den zwei klassischen Playlists, und werden beim Ausliefern der Startseite als HTML eingesetzt) |
 | `GET /api/requests/songs`, `POST /api/requests` | Wunschliste lesen, Lied wünschen |
-| `GET /api/statistics` | Ausgewertete Statistik |
+| `GET /api/statistics` | Ausgewertete Statistik eines Jahres (`?year=`) |
+| `/api/control`, `/api/control/on\|off`, `/api/control/test/on\|off`, `/api/control/event/on\|off` | Handbetrieb, Testmodus und Veranstaltungsmodus schalten; nur mit `CONTROL_TOKEN` ([Betriebsarten](docs/modes.de.md)) |
 | `GET /health` | Lebenszeichen für den Docker-Healthcheck |
 
 Beispiele für Anfragen und Antworten stehen in der [README](README.de.md#-api).
@@ -129,7 +131,7 @@ Drei Seiten ohne Framework. Jede lädt `/i18n/<code>.js`, `config.js`, `app.js` 
 
 | Datei | Aufgabe |
 |---|---|
-| `index.html` + `static/js/index.js` | Startseite: „Jetzt läuft“-Karte, Code-Dialog bei der ersten Aktion, Show-Knöpfe, Wunschliste als Panel, Warteschlange, Musik-Knopf |
+| `index.html` + `static/js/index.js` | Startseite: „Jetzt läuft“-Karte, Musik-Knopf, „Lied wünschen“, „Spenden“, Show-Knöpfe, Warteschlange; Wunschliste als Panel mit Suche, Sortierung und Genre-Filter, Code-Dialog bei der ersten Aktion |
 | `donation.html` + `static/js/donation.js` | Spendenlinks |
 | `statistics.html` + `static/js/statistics.js` | Diagramme und Tabellen |
 | `app.js` | Gemeinsam: Zugangscode und Geräte-Kennung, Toasts, Symbole, Fußbereich mit Sprachumschalter, Übersetzung `t()` (`window.FPPApp`) |
@@ -139,7 +141,7 @@ Drei Seiten ohne Framework. Jede lädt `/i18n/<code>.js`, `config.js`, `app.js` 
 
 **Abfragen:** Die Startseite fragt `/api/state` im Leerlauf alle 10 s ab (`clientStatusPollMs`), bei laufender Show oder wartenden Wünschen alle 4 s. Im Hintergrund-Tab pausiert die Abfrage.
 
-**Im Browser gespeichert (`localStorage`):** der eingegebene Zugangscode, eine zufällige Geräte-Kennung für die Wunsch-Grenzen und die Kennung des Musik-Clients.
+**Im Browser gespeichert (`localStorage`):** der eingegebene Zugangscode, eine zufällige Geräte-Kennung für die Wunsch-Grenzen die Kennung des Musik-Clients und die gewählte Sortierung der Wunschliste.
 
 ---
 
@@ -180,7 +182,11 @@ Der `scheduler_worker` startet zur Uhrzeit aus dem Zeitplan die Playlist und set
 | Außerhalb der Saison oder Ruhezeit | gesperrt | gesperrt |
 | Hauptshow läuft | gesperrt | gesperrt |
 | Wunsch läuft | gesperrt | frei |
+| Zufallsauswahl läuft (Veranstaltungsmodus) | gesperrt | frei |
+| Handbetrieb | gesperrt | gesperrt |
 | Leerlauf | frei | frei |
+
+Im Testmodus und im Veranstaltungsmodus entfallen die Sperren für Saison und Ruhezeit.
 
 Der Server setzt die Sperren auch selbst durch, nicht nur die Oberfläche.
 
@@ -196,13 +202,19 @@ state = {
     "current_request": None,        # der Wunsch, der gerade läuft
     "scheduled_show_active": False,
     "last_status": {},              # letzter FPP-Status (gekürzt)
-    "now_playing": None,            # title, kind (show|wish), secondsRemaining
+    "now_playing": None,            # title, kind (show|wish|music|random), secondsRemaining
     "next_show": None,              # nächste geplante Show
     "note": "",
     "background_active": False,     # Hintergrund-Effekt läuft (Ersatz, wenn FPP nicht antwortet)
     "background_owed": False,       # App hat ihn für eine Show angehalten, Neustart steht aus
     "volume_phase": None,           # zuletzt gesetzte Lautstärke: "show" oder "idle"
+    "control_enabled": True,        # False = Handbetrieb
+    "test_until": None,             # Ende des Testmodus
+    "event_since": None,            # Veranstaltungsmodus an seit
+    "event_random_active": False,   # Zufallsauswahl läuft
+    "show_seconds": {},             # Spielzeit je Show-Knopf
     "fpp_reachable": None,
+    "fpp_url": "http://…",          # genutzte Adresse (FPP_FALLBACK_URLS)
     "code_visible": False,          # Tagescode steht an der Matrix
     "falconbeat": {...},            # installed, enabled, server_ok, available
 }
@@ -210,7 +222,7 @@ state = {
 
 - Geschützt durch `state_lock` (`threading.RLock`).
 - **Nicht dauerhaft:** Nach einem Neustart ist die Warteschlange leer.
-- **Dauerhaft** sind nur `data/statistics.json` (Schreiben über temporäre Datei und Umbenennen) und `data/code_secret`.
+- **Dauerhaft** sind nur die Dateien in `data/`: `statistics.json` (Schreiben über temporäre Datei und Umbenennen), `control.json` (Handbetrieb, Testmodus, Veranstaltungsmodus), `genres.json` (erkannte Genres) und `code_secret`.
 - `owner` ist die Geräte-Kennung des Wünschenden. Sie verlässt den Server nie; Browser erhalten nur `mine: true/false`.
 
 ---
@@ -222,7 +234,9 @@ state = {
 | `GET /api/fppd/status` | Status, laufende Playlist und Sequenz, Restzeit |
 | `GET /api/playlist/<name>` | Einträge einer Playlist (Wunschliste, Titel der laufenden Show) |
 | `POST /api/playlist/<name>/start` (FPP vor 10.3: `GET`) | Playlist starten; Ausweichweg Befehl `Start Playlist` |
-| `POST /api/playlist/__wish_single__`, `DELETE …` | Temporäre Playlist für einen Wunsch anlegen und entfernen |
+| `POST /api/file/playlists/__wish_single__.json`, `DELETE …` | Temporäre Playlist für einen Wunsch anlegen und entfernen (ebenso `__event_random__`), ohne Einstellungs-Backup am FPP; Ausweichweg `/api/playlist/<name>` |
+| `GET /api/fppd/version` | Einmalig: Playlist-Start per `POST` (ab 10.3) oder `GET` |
+| `GET /api/playlists`, `GET /api/media/<datei>/meta`, `GET /api/file/<ordner>/<datei>` | Genres: Genre-Playlists, Tags und Musikdatei für den Fingerabdruck |
 | `POST /api/command` `{"command": …, "args": […]}` | Alle FPP-Befehle (FPP 11 lehnt Befehle per `GET` ab) |
 | Befehle `Effects Stop`, `Stop Now`, `Outputs Off` | Vor einem Start alles anhalten (`Stop Now` beendet auch die Playlist) |
 | Befehle `FSEQ Effect Start` `[<name>, true, true]` (loop, bg), `FSEQ Effect Stop` `[<name>]` | Hintergrund-Effekt (Sequenz `<name>.fseq`) |
@@ -235,7 +249,9 @@ state = {
 
 **Titel:** `_extract_song()` nimmt die Note des Playlist-Eintrags, sonst den Namen der Sequenz ohne Endung. „Jetzt läuft“ sucht die laufende Sequenz in der laufenden Playlist (5 Minuten zwischengespeichert).
 
-**Fehler:** Ist der FPP nicht erreichbar, bleibt der letzte Status stehen, `fpp_reachable` wird `false`, und die Oberfläche sperrt die Knöpfe mit einem Hinweis. API-Antworten enthalten keine internen Adressen; Einzelheiten stehen im Log.
+**Ersatzadresse:** Antwortet `FPP_BASE_URL` nicht, wechselt die App zur ersten Adresse aus `FPP_FALLBACK_URLS`, die antwortet, und prüft jede Minute, ob die erste wieder geht.
+
+**Fehler:** Ist der FPP unter keiner Adresse erreichbar, bleibt der letzte Status stehen, `fpp_reachable` wird `false`, und die Oberfläche sperrt die Knöpfe mit einem Hinweis. API-Antworten enthalten keine internen Adressen; Einzelheiten stehen im Log.
 
 ---
 
@@ -288,7 +304,8 @@ Das Backend ist an der Wiedergabe nicht beteiligt. Der Reverse Proxy reicht die 
 | Ausgabe | Besucher- und FPP-Daten werden nur als Text eingefügt, nie als HTML |
 | Dateien | Nur ausdrücklich freigegebene Dateien sind abrufbar, nicht das App-Verzeichnis |
 | Header | Content-Security-Policy ohne Inline-Skripte, `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, Referrer- und Permissions-Policy |
-| Fremde Server | Keine. Der Browser lädt nichts von Dritten |
+| Betriebsarten | `/api/control` nur mit `CONTROL_TOKEN` (Vergleich in konstanter Zeit), sonst `404`; falsche Tokens zählen als Fehlversuche |
+| Fremde Server | Der Browser lädt nichts von Dritten. Der Server fragt nur mit `GENRE_DETECTION=auto` bei MusicBrainz und AcoustID nach |
 | Geheimnisse | Über `<VARIABLE>_FILE` aus Dateien lesbar (Docker Secrets) |
 
 **Offen lesbar** sind `/api/state` und `/api/statistics`. Sie enthalten keine personenbezogenen Daten, zeigen aber, wann was lief.
@@ -300,7 +317,7 @@ Das Backend ist an der Wiedergabe nicht beteiligt. Der Reverse Proxy reicht die 
 - **Start:** `gunicorn --workers 1 --threads 8 app:app` (im Dockerfile hinterlegt). Mehr als ein Worker oder mehrere Replikas würden Warteschlange, Zeitplan und Matrix-Anzeige vervielfachen.
 - **Healthcheck:** Das Image prüft alle 30 s `/health`.
 - **Logs:** Standardausgabe, z. B. `docker compose logs -f`. Nützliche Meldungen: `FalconBeat audio available / not available`, `Daily access code on model …`, `Access code could not be shown on the matrix`.
-- **Daten:** `data/` einbinden, sonst gehen Statistik und Code-Geheimnis bei jedem Neustart verloren.
+- **Daten:** `data/` einbinden, sonst gehen Statistik, Genres, Betriebsart und Code-Geheimnis mit dem Container verloren.
 - **Last:** Jeder Besucher erzeugt eine kleine JSON-Abfrage alle 4–10 s. Zum FPP gehen unabhängig von der Besucherzahl nur die Abfragen der Hintergrund-Threads.
 
 ---

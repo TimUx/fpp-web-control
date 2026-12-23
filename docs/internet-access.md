@@ -11,14 +11,14 @@ Visitors stand in front of your house and use their **phone's mobile data**, not
 - [The basic rule: only the web app goes online](#-the-basic-rule-only-the-web-app-goes-online)
 - [Which way suits you?](#-which-way-suits-you)
 - [Step 0: check your internet connection](#-step-0-check-your-internet-connection)
-- [Option A: Cloudflare Tunnel (no port forwarding)](#-option-a-cloudflare-tunnel-no-port-forwarding)
+- [Option A: Cloudflare Tunnel (no port forwarding)](#️-option-a-cloudflare-tunnel-no-port-forwarding)
 - [Option B: own domain or dynamic DNS + port forwarding + reverse proxy](#-option-b-own-domain-or-dynamic-dns--port-forwarding--reverse-proxy)
 - [Option C: Tailscale Funnel (quick, no domain)](#-option-c-tailscale-funnel-quick-no-domain)
-- [Option D: small cloud server as a relay (VPS + WireGuard)](#-option-d-small-cloud-server-as-a-relay-vps--wireguard)
+- [Option D: small cloud server as a relay (VPS + WireGuard)](#️-option-d-small-cloud-server-as-a-relay-vps--wireguard)
 - [FalconBeat (music on phones) through the internet](#-falconbeat-music-on-phones-through-the-internet)
 - [Security checklist](#-security-checklist)
 - [Testing from outside](#-testing-from-outside)
-- [Troubleshooting](#-troubleshooting)
+- [Troubleshooting](#️-troubleshooting)
 
 ---
 
