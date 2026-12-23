@@ -325,7 +325,7 @@ p.subtitle {
 .hidden { display: none !important; }
 
 /* Show buttons two per row, always the same size; an odd last one is
-   centred. "Lied wünschen" below takes a row of its own. */
+   centred. "Lied wünschen" and "Spenden" above take a row of their own. */
 .buttons {
   --buttons-gap: 14px;
   display: flex;
@@ -384,6 +384,12 @@ button.action .icon {
   background: linear-gradient(135deg, #f6d47c, #e9b557);
   color: #3b2500;
   border-color: transparent;
+}
+
+/* Spenden: eigene Zeile, der Abstand kommt von .buttons */
+.buttons .donate-button {
+  flex: 1 1 100%;
+  margin-top: 0;
 }
 
 /* Spielzeit unter der Beschriftung eines Show-Knopfs */

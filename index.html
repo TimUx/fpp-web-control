@@ -55,11 +55,15 @@
       </button>
 
       <div class="buttons" id="main-buttons">
-{{SHOW_BUTTONS}}
         <button class="action btn-request" id="btn-request" type="button">
           <svg class="icon" aria-hidden="true" focusable="false"><use href="/static/icons.svg#music"></use></svg>
           <span>{{t:button.request}}</span>
         </button>
+        <button class="donate-button" id="btn-donate" type="button">
+          <svg class="icon" aria-hidden="true" focusable="false"><use href="/static/icons.svg#gift"></use></svg>
+          <span>{{t:button.donate}}</span>
+        </button>
+{{SHOW_BUTTONS}}
       </div>
 
       <div class="request-panel hidden" id="request-panel">
@@ -90,10 +94,6 @@
         <p class="note" id="queue-empty">{{t:queue.empty}}</p>
       </div>
       <p class="note" id="note"></p>
-      <button class="donate-button" id="btn-donate" type="button">
-        <svg class="icon" aria-hidden="true" focusable="false"><use href="/static/icons.svg#gift"></use></svg>
-        <span>{{t:button.donate}}</span>
-      </button>
     </div>
 
     <footer class="social-footer hidden" id="social-footer">
