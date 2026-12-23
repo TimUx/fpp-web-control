@@ -73,6 +73,23 @@ function formatShowDuration(seconds) {
   return t('button.durationHours', { hours: Math.floor(total / 60), minutes: total % 60 });
 }
 
+// Shows that would run into the next scheduled show are locked and say why
+// (in place of their playing time).
+function applyShowConflict(conflict) {
+  const blocked = new Set((conflict && conflict.shows) || []);
+  showButtons.forEach((btn) => {
+    const isBlocked = blocked.has(btn.dataset.show);
+    btn.classList.toggle('btn-blocked', isBlocked);
+    if (!isBlocked) return;
+    btn.disabled = true;
+    const el = btn.querySelector('.action-duration');
+    if (el) {
+      el.textContent = t('button.tooLong', { time: conflict.timeText });
+      el.title = '';
+    }
+  });
+}
+
 function updateShowDurations(durations) {
   showButtons.forEach((btn) => {
     const seconds = durations ? durations[btn.dataset.show] : null;
@@ -296,6 +313,7 @@ async function fetchState() {
 
     updateShowDurations(data.showDurations);
     const lockReason = applyLocks(data.locks);
+    applyShowConflict(data.showConflict);
     if (fppOffline) setButtonsDisabled(true);
     requestsDisabled = Boolean(data.locks && data.locks.disableAllButtons) || fppOffline;
     updateRequestButtons();
@@ -357,9 +375,9 @@ async function fetchState() {
       outsideWindowBanner.classList.add('hidden');
       showRunningBanner.classList.add('hidden');
       note.textContent = data.note || '';
-    } else if (lockReason && !isQuiet && !isOutsideWindow) {
-      // Show the lock reason in the banner instead of the note section
-      showRunningBanner.textContent = lockReason;
+    } else if (lockReason || data.showConflict) {
+      // Show the lock reason (or the coming scheduled show) in the banner instead of the note section
+      showRunningBanner.textContent = lockReason || data.showConflict.message;
       showRunningBanner.classList.remove('hidden');
       quietBanner.classList.add('hidden');
       outsideWindowBanner.classList.add('hidden');
@@ -408,7 +426,7 @@ async function startShow(type = 'playlist1', retried = false) {
     }
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-      // e.g. 409: the show would run past the end of the show time
+      // e.g. 409: the show would run past the end of the show time or into a scheduled show
       if (data.message) {
         showToast(data.message);
         return;

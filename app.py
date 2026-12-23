@@ -2297,6 +2297,48 @@ def ends_too_late(
     return None
 
 
+def cut_by_scheduled_show(seconds: Optional[float], now: Optional[dt_datetime] = None) -> Optional[dt_datetime]:
+    """Start time of the next scheduled show if a show of this length, started
+    now, would still be running then (and be cut off); None if it fits, no
+    scheduled show will start or the length is unknown."""
+    if not SCHEDULED_SHOWS_ENABLED or not seconds or not control_enabled():
+        return None
+    with state_lock:
+        start = (state.get("next_show") or {}).get("time")
+    if start is None or (is_quiet_hours(start) and not event_mode_active()):
+        return None  # the scheduler skips shows in the quiet hours
+    now = now or local_now()
+    return start if now + dt_timedelta(seconds=seconds) > start else None
+
+
+def show_conflict() -> Optional[Dict[str, Any]]:
+    """Which show buttons would run into the next scheduled show, and what to
+    tell the visitors. Uses the known playing times only (no call to FPP)."""
+    now = local_now()
+    with state_lock:
+        lengths = dict(state.get("show_seconds") or {})
+    start = None
+    blocked = []
+    for show in SHOWS:
+        hit = cut_by_scheduled_show(lengths.get(show["id"]), now)
+        if hit:
+            start = hit
+            blocked.append(show["id"])
+    if start is None:
+        return None
+    # Is there a show left that may be started (also before the end of the show time)?
+    shorter = any(
+        show["id"] not in blocked and not ends_too_late(lengths.get(show["id"]), now, busy=0.0) for show in SHOWS
+    )
+    return {
+        "time": start.isoformat(),
+        "timeText": _clock(start),
+        "shows": blocked,
+        "shorterShow": shorter,
+        "message": t("conflict.shorter" if shorter else "conflict.songsOnly", time=_clock(start)),
+    }
+
+
 def _clock(moment: dt_datetime) -> str:
     return i18n.format_time(moment.time(), request_language())
 
@@ -3007,6 +3049,8 @@ def api_state():
     next_show = info.get("next_show") if info.get("control_enabled", True) else None
     next_show_time = next_show["time"].isoformat() if next_show else None
     locks = compute_locks(info.get("last_status", {}), info.get("queue", []), info.get("current_request"))
+    # Only while shows could be started at all: otherwise the lock says why not.
+    conflict = None if locks.get("disableShowButtons") else show_conflict()
     device = _device_id()
     now_playing = info.get("now_playing")
     if now_playing and now_playing.get("secondsRemaining") is not None:
@@ -3042,6 +3086,7 @@ def api_state():
             "testMode": _public_test_mode(info.get("test_until")),
             "eventMode": {"active": bool(info.get("event_since")) and bool(info.get("control_enabled", True))},
             "showDurations": info.get("show_seconds") or {},
+            "showConflict": conflict,
         }
     )
 
@@ -3067,6 +3112,16 @@ def api_show():
         return jsonify({
             "ok": False,
             "message": t("limit.show", end=_clock(too_late), showEnd=i18n.format_time(SHOW_TIME_END, request_language())),
+        }), 409
+    seconds = playlist_seconds(playlist)
+    scheduled = cut_by_scheduled_show(seconds)
+    if scheduled:
+        shorter = (show_conflict() or {}).get("shorterShow")
+        end = local_now() + dt_timedelta(seconds=seconds or 0)
+        return jsonify({
+            "ok": False,
+            "message": t("limit.scheduledShorter" if shorter else "limit.scheduledSongs",
+                         time=_clock(scheduled), end=_clock(end)),
         }), 409
     notify_lang = operator_language()
     playlist_label = show_name(show, notify_lang) or (

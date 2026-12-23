@@ -192,6 +192,8 @@ Der Server setzt die Sperren auch selbst durch, nicht nur die Oberfläche.
 
 **Ende der Showzeit:** `ends_too_late()` rechnet vor jedem Show-Start und jedem Wunsch aus, wann alles zu Ende wäre: `busy_seconds()` (Rest des laufenden Eintrags, bei Shows plus die restlichen Einträge aus `playlist_plan()`, dazu alle wartenden Wünsche mit Vorspann) plus die Länge des Neuen. Liegt das nach `show_end_deadline()` plus `FPP_SHOW_END_TOLERANCE_MINUTES`, antwortet der Server mit `409` und nennt das Ende. `/api/requests/songs` markiert Lieder, die nicht mehr passen, mit `"fits": false`. Unbekannte Längen zählen als 0.
 
+**Kollision mit einer geplanten Show:** `cut_by_scheduled_show()` prüft vor jedem Show-Start, ob die Show beim Beginn von `next_show` noch laufen würde, und lehnt dann mit `409` ab. Shows, die der `scheduler_worker` auslassen würde (Ruhezeit, Handbetrieb, Zeitplan aus), zählen nicht. `show_conflict()` liefert der Oberfläche über `/api/state` (`showConflict`) die gesperrten Knöpfe und den Hinweistext; es nutzt nur die bekannten Längen aus `show_seconds`.
+
 ---
 
 ## Zustand

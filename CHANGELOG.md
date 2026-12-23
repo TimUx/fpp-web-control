@@ -11,6 +11,13 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ---
 
+## [1.16.0] - 2026-12-23
+
+### Added
+- **Keine Überschneidung mit geplanten Shows:** Besucher können keine Show mehr starten, die beim Beginn der nächsten geplanten Show noch laufen würde und dann abgebrochen würde. Der Knopf ist gesperrt und zeigt „Zu lang bis … Uhr“. Ein Hinweis auf der Startseite nennt die Uhrzeit und was noch geht: eine kürzere Show, falls eine passt, oder einzelne Lieder. Auch der Server lehnt den Start ab. `GET /api/state` enthält dafür `showConflict`.
+
+---
+
 ## [1.15.0] - 2026-12-23
 
 ### Changed

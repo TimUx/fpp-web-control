@@ -407,6 +407,23 @@ button.action .icon {
   display: none;
 }
 
+/* Passt nicht mehr vor die geplante Show: gesperrt, aber gleich groß und mit Grund */
+.buttons .action.btn-blocked:disabled {
+  min-height: 110px;
+  flex-direction: column;
+  font-size: 1rem;
+}
+
+.buttons .action.btn-blocked:disabled .icon {
+  width: 1.9em;
+  height: 1.9em;
+}
+
+.buttons .action.btn-blocked:disabled .action-duration {
+  display: block;
+  opacity: 1;
+}
+
 .buttons .btn-request .icon {
   width: 1.4em;
   height: 1.4em;
