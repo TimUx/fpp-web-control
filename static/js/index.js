@@ -491,15 +491,18 @@ function requestMessage(text) {
   requestList.replaceChildren(info);
 }
 
-function requestButtonState(title, tooLate) {
+function requestButtonState(title, tooLate, before) {
   if (queuedTitles.has(title)) return { label: t('request.taken'), disabled: true };
-  if (tooLate) return { label: t('request.tooLate'), disabled: true };
+  if (tooLate) {
+    // `before`: start of a scheduled show the song would run into
+    return { label: before ? t('button.tooLong', { time: before }) : t('request.tooLate'), disabled: true };
+  }
   return { label: t('request.wish'), disabled: requestsDisabled };
 }
 
 function updateRequestButtons() {
   requestList.querySelectorAll('button').forEach((btn) => {
-    const state = requestButtonState(btn.dataset.title, btn.dataset.tooLate === 'true');
+    const state = requestButtonState(btn.dataset.title, btn.dataset.tooLate === 'true', btn.dataset.before);
     btn.disabled = state.disabled || requestsDisabled;
     btn.textContent = state.label;
   });
@@ -664,9 +667,10 @@ function renderRequestList(songs, withLetters = false) {
     const action = document.createElement('button');
     action.type = 'button';
     action.dataset.title = song.title;
-    // The server marks songs that would end after the show time.
+    // The server marks songs that would end after the show time or run into a scheduled show.
     action.dataset.tooLate = song.fits === false ? 'true' : 'false';
-    const state = requestButtonState(song.title, song.fits === false);
+    action.dataset.before = song.tooLongBefore || '';
+    const state = requestButtonState(song.title, song.fits === false, song.tooLongBefore);
     action.textContent = state.label;
     action.disabled = state.disabled || requestsDisabled;
     action.addEventListener('click', () => submitRequest(song, action));

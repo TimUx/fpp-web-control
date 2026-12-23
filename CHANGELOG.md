@@ -11,6 +11,16 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ---
 
+## [1.17.0] - 2026-12-23
+
+### Added
+- **Auch Liedwünsche überschneiden sich nicht mehr mit geplanten Shows:** Lieder, die samt Warteschlange davor beim Beginn der nächsten geplanten Show noch laufen würden, sind in der Wunschliste gesperrt („Zu lang bis … Uhr“), und der Server lehnt sie ab. Passt vorher gar nichts mehr, sagt der Hinweis auf der Startseite das. `GET /api/requests/songs` enthält dafür `tooLongBefore`.
+
+### Changed
+- Gesperrte Lieder sind in der Wunschliste jetzt deutlich ausgegraut.
+
+---
+
 ## [1.16.0] - 2026-12-23
 
 ### Added
