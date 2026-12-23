@@ -190,6 +190,10 @@ Changes in `config.json` take effect after `docker compose restart`, changes in 
 
 **End of the show time:** Before a show starts or a request is added to the queue, the app works out when everything would be over: what is playing now (for a show the rest of the current song plus all following songs of the playlist), all waiting requests with their lead-in, and the new item. If that would be later than `FPP_SHOW_END_TIME` plus the tolerance, it is refused, and the visitor sees when it would end. Example with show time until 9:00 PM and a 5-minute tolerance: a 17-minute kids' show can no longer start at 8:56 PM, a 6-minute song at 8:59 PM still can (ends 9:05 PM). In the request list, songs that no longer fit are shown as "Too long for today". The lengths come from the FPP playlists; if one is unknown, the app lets the start through. Scheduled shows from the schedule are not checked.
 
+**Before a scheduled show:** Visitors can't start a show that would still be running when the next scheduled show (`FPP_SHOW_SCHEDULE`) begins, as it would be cut off halfway. Its button is locked and says "Too long before 7:36 PM", and a notice names the alternatives: a shorter show if one still fits, or single songs. Example: with a show scheduled for 7:36 PM, a 22-minute show can no longer be started at 7:21 PM, but the 9-minute kids' show can. There is no tolerance here. The check also applies in event mode and regardless of `FPP_SHOW_END_CHECK`; it is skipped if `SCHEDULED_SHOWS_ENABLED=false` or if the length of a show is unknown. Song requests are not checked: a song still playing when the scheduled show starts is cut off.
+
+<img src="docs/screenshots/en/scheduled_conflict.png" width="230" alt="Notice about the scheduled show; shows that are too long are locked, the shorter one is available">
+
 **Background effect:** The app stops it before every show and request. During show times it makes sure it runs as soon as nothing else plays; it asks FPP whether it really runs and restarts it, e.g. after FPP was restarted. Outside show times it leaves it alone: it neither switches it off nor on. Only if the app itself stopped it for a show or request that ran past the end of the show times does it start it again afterwards. That way FPP can keep running as ordinary Christmas lights after the show times; switch it on and off with the FPP scheduler.
 
 **Volume:** With `FPP_SHOW_VOLUME` the app sets the volume for shows and requests. Write periods as `FROM-TO=PERCENT`, separated by commas, as many as you like, e.g. `16:00-18:00=90,18:00-20:00=75,20:00-21:00=50` (`16-18=90` works too, and a period may cross midnight). What counts is when a song starts: a song that is playing never gets quieter, the next period applies from the next song on. If a song starts outside all periods, the app leaves the volume as it is. `config.json` also takes a list: `[{"from": "16:00", "to": "18:00", "volume": 90}]`. A show started directly on the FPP gets this volume too. With `FPP_IDLE_VOLUME` the volume goes back once everything is over. The app uses FPP's *Volume Set* command, which doesn't rewrite FPP's settings file on every change; after losing the connection to FPP it sets the volume again. This does not affect the volume on visitors' phones (FalconBeat). Remove volume entries from the FPP scheduler when you use this, or the two will keep changing each other's setting.
@@ -534,7 +538,7 @@ Response `200 {"ok": true}`, `403` for a wrong code, `429` with `retryAfter` (se
 
 ### `GET|POST /api/control`, `/api/control/off`, `/api/control/on`, `/api/control/test/on|off`, `/api/control/event/on|off`
 
-Manual, test and event mode, see [Modes](docs/modes.md). Needs `CONTROL_TOKEN`. Response: `{"ok": true, "enabled": false, "manualMode": true, "since": "2026-12-12T18:00:00+01:00", "changed": true}`. Responses also carry `testMode` and `testUntil`; `POST /api/control` takes `{"test": true, "minutes": 90}` and `{"event": true}` as well; responses then carry `eventMode` and `eventSince`. `GET /api/state` also has `manualMode`, `testMode` (`{"active", "until", "untilTime"}`), `eventMode` (`{"active"}`), `locks.manual` and `locks.test`, and `showDurations` (playing time per button in seconds, e.g. `{"playlist1": 1326}`).
+Manual, test and event mode, see [Modes](docs/modes.md). Needs `CONTROL_TOKEN`. Response: `{"ok": true, "enabled": false, "manualMode": true, "since": "2026-12-12T18:00:00+01:00", "changed": true}`. Responses also carry `testMode` and `testUntil`; `POST /api/control` takes `{"test": true, "minutes": 90}` and `{"event": true}` as well; responses then carry `eventMode` and `eventSince`. `GET /api/state` also has `manualMode`, `testMode` (`{"active", "until", "untilTime"}`), `eventMode` (`{"active"}`), `locks.manual` and `locks.test`, and `showDurations` (playing time per button in seconds, e.g. `{"playlist1": 1326}`), and `showConflict` (`null` or `{"time", "timeText", "shows": ["playlist1"], "shorterShow": true, "message"}`: buttons that no longer fit before the next scheduled show).
 
 ### `GET /api/requests/songs`
 
@@ -559,7 +563,7 @@ Only the title counts. It must be in the request playlist; the server finds the 
 | `200` | Success |
 | `400` | Invalid request, e.g. the song isn't on the request list |
 | `403` | Access code missing or wrong |
-| `409` | Not possible: already requested, queue full, per-device limit reached, buttons locked, would run past the end of the show time |
+| `409` | Not possible: already requested, queue full, per-device limit reached, buttons locked, would run past the end of the show time or into a scheduled show |
 | `429` | Too many wrong codes |
 | `502` | FPP not reachable or start failed |
 
