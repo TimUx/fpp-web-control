@@ -2226,6 +2226,10 @@ def refresh_show_seconds(force: bool = False) -> None:
             seconds[show["id"]] = int(round(total))
     with state_lock:
         state["show_seconds"] = seconds
+    try:
+        fetch_request_songs()  # song lengths for any_wish_fits()
+    except requests.RequestException:
+        pass
 
 
 def show_end_deadline(now: Optional[dt_datetime] = None) -> Optional[dt_datetime]:
@@ -2297,10 +2301,13 @@ def ends_too_late(
     return None
 
 
-def cut_by_scheduled_show(seconds: Optional[float], now: Optional[dt_datetime] = None) -> Optional[dt_datetime]:
-    """Start time of the next scheduled show if a show of this length, started
-    now, would still be running then (and be cut off); None if it fits, no
-    scheduled show will start or the length is unknown."""
+def cut_by_scheduled_show(
+    seconds: Optional[float], now: Optional[dt_datetime] = None, busy: float = 0.0
+) -> Optional[dt_datetime]:
+    """Start time of the next scheduled show if playback of this length,
+    started now (after `busy` seconds of what is playing or waiting), would
+    still be running then and be cut off; None if it fits, no scheduled show
+    will start or the length is unknown."""
     if not SCHEDULED_SHOWS_ENABLED or not seconds or not control_enabled():
         return None
     with state_lock:
@@ -2308,7 +2315,22 @@ def cut_by_scheduled_show(seconds: Optional[float], now: Optional[dt_datetime] =
     if start is None or (is_quiet_hours(start) and not event_mode_active()):
         return None  # the scheduler skips shows in the quiet hours
     now = now or local_now()
-    return start if now + dt_timedelta(seconds=seconds) > start else None
+    return start if now + dt_timedelta(seconds=busy + seconds) > start else None
+
+
+def any_wish_fits(now: Optional[dt_datetime] = None, busy: Optional[float] = None) -> bool:
+    """Is there a song that can still be requested now? Uses the cached wish
+    playlist only (no call to FPP); True as long as it isn't known."""
+    now = now or local_now()
+    busy = busy_seconds() if busy is None else busy
+    with _song_cache_lock:
+        songs = _song_cache["songs"]
+    if songs is None:
+        return True
+    return any(
+        not cut_by_scheduled_show(wish_seconds(song), now, busy) and not ends_too_late(wish_seconds(song), now, busy)
+        for song in songs
+    )
 
 
 def show_conflict() -> Optional[Dict[str, Any]]:
@@ -2330,12 +2352,19 @@ def show_conflict() -> Optional[Dict[str, Any]]:
     shorter = any(
         show["id"] not in blocked and not ends_too_late(lengths.get(show["id"]), now, busy=0.0) for show in SHOWS
     )
+    songs = any_wish_fits(now)
+    if shorter:
+        hint = "conflict.hintShorterOrSongs" if songs else "conflict.hintShorter"
+    else:
+        hint = "conflict.hintSongs" if songs else "conflict.hintNothing"
     return {
         "time": start.isoformat(),
         "timeText": _clock(start),
         "shows": blocked,
         "shorterShow": shorter,
-        "message": t("conflict.shorter" if shorter else "conflict.songsOnly", time=_clock(start)),
+        "songs": songs,
+        "hint": t(hint),
+        "message": f'{t("conflict.starts", time=_clock(start))} {t(hint)}',
     }
 
 
@@ -3116,12 +3145,11 @@ def api_show():
     seconds = playlist_seconds(playlist)
     scheduled = cut_by_scheduled_show(seconds)
     if scheduled:
-        shorter = (show_conflict() or {}).get("shorterShow")
+        hint = (show_conflict() or {}).get("hint") or ""
         end = local_now() + dt_timedelta(seconds=seconds or 0)
         return jsonify({
             "ok": False,
-            "message": t("limit.scheduledShorter" if shorter else "limit.scheduledSongs",
-                         time=_clock(scheduled), end=_clock(end)),
+            "message": f'{t("limit.scheduled", time=_clock(scheduled), end=_clock(end))} {hint}'.strip(),
         }), 409
     notify_lang = operator_language()
     playlist_label = show_name(show, notify_lang) or (
@@ -3299,10 +3327,16 @@ def api_requests_songs():
             {**song, "wishes": counts.get(song.get("title"), 0), "genre": genre_service.genre_of(song)}
             for song in base
         ]
-        if SHOW_END_CHECK:
-            # Mark songs that would end too late (same rule as for a request).
-            busy = busy_seconds()
-            songs = [{**song, "fits": ends_too_late(wish_seconds(song), busy=busy) is None} for song in songs]
+        # Mark songs that would end too late or run into a scheduled show
+        # (same rules as for a request).
+        now = local_now()
+        busy = busy_seconds()
+        for song in songs:
+            seconds = wish_seconds(song)
+            scheduled = cut_by_scheduled_show(seconds, now, busy)
+            song["fits"] = scheduled is None and ends_too_late(seconds, now, busy) is None
+            if scheduled:
+                song["tooLongBefore"] = _clock(scheduled)
         return jsonify({"songs": songs})
     except requests.RequestException as exc:
         logger.warning("Wish playlist could not be loaded: %s", exc)
@@ -3350,7 +3384,18 @@ def api_requests():
         "duration": duration,
         "owner": device,
     }
-    too_late = ends_too_late(wish_seconds(entry))
+    now = local_now()
+    busy = busy_seconds()
+    seconds = wish_seconds(entry)
+    scheduled = cut_by_scheduled_show(seconds, now, busy)
+    if scheduled:
+        end = now + dt_timedelta(seconds=busy + (seconds or 0))
+        hint = "limit.hintShorterSong" if any_wish_fits(now, busy) else "conflict.hintNothing"
+        return jsonify({
+            "ok": False,
+            "message": f'{t("limit.wishScheduled", title=title, time=_clock(scheduled), end=_clock(end))} {t(hint)}',
+        }), 409
+    too_late = ends_too_late(seconds, now, busy)
     if too_late:
         return jsonify({
             "ok": False,

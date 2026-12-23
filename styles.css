@@ -735,6 +735,18 @@ body.requesting #outside-window-banner {
   box-shadow: 0 8px 14px rgba(0, 0, 0, 0.22);
 }
 
+/* Schon gewünscht oder zu lang: sichtbar gesperrt, Grund bricht um */
+.request-item button:disabled {
+  max-width: 116px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.72);
+  font-weight: 600;
+  font-size: 0.8rem;
+  line-height: 1.3;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
 .link-like {
   background: none;
   border: none;
