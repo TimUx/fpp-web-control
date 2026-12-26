@@ -45,6 +45,8 @@ Visitors stand in front of your house and use their **phone's mobile data**, not
 | **C: Tailscale Funnel** | none | no (`*.ts.net` address) | ✅ yes | very low | trying it out, small shows |
 | **D: VPS relay** | none | yes | ✅ yes | high | people who already run a server |
 
+The [guided installation](../README.md#guided-installation-recommended) sets up A (with Docker) and B with Caddy for you; later you can do so with `sudo fpp-control network`.
+
 If you are unsure: **use A**. It needs no open ports on your router and also works when your provider doesn't give you a public IPv4 address.
 
 ---

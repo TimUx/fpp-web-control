@@ -85,11 +85,43 @@ Taken at phone width with sample data.
 
 ### Requirements
 
-- Docker and Docker Compose
-- A Falcon Player (FPP) that the Docker host can reach
+- A Linux machine in your home network (Debian, Ubuntu, Raspberry Pi OS …) that can reach the Falcon Player (FPP)
 - Playlists on the FPP (show, optionally a kids' show, a request list)
 
-### Installation
+### Guided installation (recommended)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/TimUx/fpp-web-control/main/install.sh | sudo bash
+```
+
+The script asks its questions in English or German and installs nothing before you agree at the end:
+
+- **Variant:** with Docker (installed on request if missing) or without a container as a system service (Python 3.11 or newer)
+- **App:** name, language, time zone, FPP address (with a connection test), show buttons and request list (chosen from the playlists of your FPP), season, show times, schedule, access protection
+- **Network:** port and reverse proxy: none, Caddy with automatic HTTPS, Cloudflare Tunnel (only with Docker) or an existing one (Traefik labels, or ready-made examples for Caddy and nginx)
+- **Optional:** FalconBeat, donations, channels, notifications, volume, modes
+
+If you like to read scripts before running them, download [`install.sh`](install.sh) and start it with `sudo bash install.sh`.
+
+### Managing it with `fpp-control`
+
+The installation sets up the command `fpp-control`. `sudo fpp-control` opens a menu; everything also works directly:
+
+| Command | Purpose |
+|---|---|
+| `sudo fpp-control status` | Is the app running, can it reach the FPP? |
+| `sudo fpp-control config` | Change all settings in a menu |
+| `sudo fpp-control set FPP_SHOW_VOLUME 80` | Change one setting and apply it (`get` shows, `unset` resets it) |
+| `sudo fpp-control network` | Change port, domain and reverse proxy |
+| `sudo fpp-control update` | Install the new version after a backup; if it doesn't start, the old one comes back. `update v1.17.0` picks a certain version |
+| `sudo fpp-control restart` | Restart the app (also `start`, `stop`) |
+| `sudo fpp-control logs -f` | Follow the log |
+| `sudo fpp-control backup` / `restore` | Back up settings and statistics and restore them |
+| `sudo fpp-control uninstall` | Remove the app |
+
+While a show is playing or requests are waiting, `fpp-control` asks before it restarts the app. The settings are in `/opt/fpp-web-control/.env`; your own additions for Docker go into `docker-compose.override.yml` next to it. `fpp-control` doesn't manage Docker Swarm or installations set up by hand; when you switch over, it offers to take the `.env` from the folder you start it in.
+
+### Manual installation (Docker Compose)
 
 ```bash
 git clone https://github.com/TimUx/fpp-web-control.git
@@ -157,6 +189,7 @@ Changes in `config.json` take effect after `docker compose restart`, changes in 
 | `SITE_IMAGE_URL` | `siteImageUrl` | Full URL of a preview image for shared links | empty |
 | `APP_LANGUAGE` | `language` | Language of the pages: `auto` = the visitor's browser language with a switch, or fixed `en`, `de` | `auto` |
 | `APP_DEFAULT_LANGUAGE` | `defaultLanguage` | Language when there is no translation for the browser language, and for notifications | `en` |
+| `TZ` | – | Time zone all show times follow, e.g. `Europe/Berlin` (without it the container runs in UTC) | time zone of the system |
 | `PREVIEW_MODE` | `previewMode` | Preview without FPP, with sample data | `false` |
 
 ### FPP and playlists
@@ -456,6 +489,8 @@ lightshow.example.com {
 ```
 
 ### Without Docker
+
+The easiest way is the [guided installation](#guided-installation-recommended), which sets up a system service. By hand:
 
 ```bash
 python3 -m venv venv && source venv/bin/activate

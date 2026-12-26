@@ -45,6 +45,8 @@ Besucher stehen vor deinem Haus und nutzen die **mobilen Daten** ihres Handys, n
 | **C: Tailscale Funnel** | nein | nein (`*.ts.net`-Adresse) | ✅ ja | sehr gering | Ausprobieren, kleine Shows |
 | **D: VPS als Relais** | nein | ja | ✅ ja | hoch | wer schon einen Server betreibt |
 
+Die [geführte Installation](../README.de.md#geführte-installation-empfohlen) richtet Weg A (mit Docker) und Weg B mit Caddy für dich ein; nachträglich geht das mit `sudo fpp-control network`.
+
 Im Zweifel: **Weg A**. Er braucht keine offenen Ports am Router und funktioniert auch, wenn dein Anbieter dir keine öffentliche IPv4-Adresse gibt.
 
 ---

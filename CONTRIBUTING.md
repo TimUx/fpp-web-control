@@ -603,7 +603,7 @@ Bei Code-Änderungen **immer** Dokumentation prüfen:
 
 - **README.md** / **README.de.md**: Features, Konfiguration, API (immer beide Sprachen)
 - **docs/**: Betriebsarten, Genre-Filter, Internet-Zugang (je englisch und `.de.md`)
-- **.env.example**, **config/config.example.json**, **docker-stack.yml**: neue Einstellungen ergänzen
+- **.env.example**, **config/config.example.json**, **docker-stack.yml**, **install.sh** (`define_settings`): neue Einstellungen ergänzen
 - **CHANGELOG.md**: jede nennenswerte Änderung (deutsch)
 - **NOTIFICATIONS.md** / **NOTIFICATIONS.de.md**: Benachrichtigungs-Setup (englisch / deutsch)
 - **Übersetzungen**: `i18n/<sprache>.json`; neue Texte immer in `de.json` und `en.json` anlegen
