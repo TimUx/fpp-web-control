@@ -9,11 +9,15 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
-### Added
-- **Geführte Installation mit einem Befehl** (`install.sh`): fragt auf Deutsch oder Englisch alles Nötige ab und richtet die App mit Docker oder ohne Container als Systemdienst ein, auf Wunsch mit Caddy, Cloudflare Tunnel oder passend zu einem vorhandenen Reverse Proxy. Playlists, Effekte und Matrix-Modelle liest sie direkt vom FPP. Gibt es für die CPU kein fertiges Image (z. B. Raspberry Pi), baut sie es vor Ort.
-- **Verwaltung auf der Konsole** (`sudo fpp-control`): Menü und direkte Befehle für Einstellungen, Netzwerk, Updates mit Sicherung und automatischem Zurück zur alten Version, Neustart, Protokoll, Sicherungen und Deinstallation.
+---
 
+## [1.18.0] - 2026-12-27
+
+### Added
+- **Geführte Installation mit einem Befehl** (`install.sh`): fragt auf Deutsch oder Englisch alles Nötige ab und richtet die App mit Docker oder ohne Container als Systemdienst ein, auf Wunsch mit Caddy, Cloudflare Tunnel oder passend zu einem vorhandenen Reverse Proxy. Playlists, Effekte und Matrix-Modelle liest sie direkt vom FPP. Gibt es für die CPU kein fertiges Image (z. B. 32-Bit-Systeme), baut sie es vor Ort.
+- **Verwaltung auf der Konsole** (`sudo fpp-control`): Menü und direkte Befehle für Einstellungen, Netzwerk, Updates mit Sicherung und automatischem Zurück zur alten Version, Neustart, Protokoll, Sicherungen und Deinstallation.
 - **Anleitung „Installation und Verwaltung“** (`docs/installation.de.md`, `docs/installation.md`): Vorbereitung, jeder Schritt der Installation, alle Befehle, Umstieg von einer Installation von Hand und Fehlersuche. Der Schnellstart in der README führt jetzt darüber.
+- **Fertiges Image auch für den Raspberry Pi:** Neue Versionen erscheinen unter `ghcr.io/timux/fpp-web-control` jetzt zusätzlich für 64-Bit-ARM (`linux/arm64`). Docker wählt das passende Image selbst aus. Auf dem Raspberry Pi ist dafür ein 64-Bit-Betriebssystem nötig.
 
 ### Changed
 - `.env.example` enthält jetzt `TZ`. Ohne Zeitzone läuft der Container in UTC, und alle Showzeiten verschieben sich.
