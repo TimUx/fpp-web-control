@@ -29,7 +29,7 @@ Visitors use their phones to start shows, request songs, listen to the music in 
 - [FAQ](#-faq)
 - [License](#-license)
 
-More documents: [Modes](docs/modes.md) (manual, test, event), [Genre filter](docs/genres.md), [Reaching the app from the internet](docs/internet-access.md), [deploy/README.md](deploy/README.md) (reverse proxy and FalconBeat), [NOTIFICATIONS.md](NOTIFICATIONS.md) (notifications), [ARCHITECTURE.md](ARCHITECTURE.md) (internals, German), [CHANGELOG.md](CHANGELOG.md) (German).
+More documents: [Installation and administration](docs/installation.md), [Modes](docs/modes.md) (manual, test, event), [Genre filter](docs/genres.md), [Reaching the app from the internet](docs/internet-access.md), [deploy/README.md](deploy/README.md) (reverse proxy and FalconBeat), [NOTIFICATIONS.md](NOTIFICATIONS.md) (notifications), [ARCHITECTURE.md](ARCHITECTURE.md) (internals, German), [CHANGELOG.md](CHANGELOG.md) (German).
 
 ---
 
@@ -85,43 +85,59 @@ Taken at phone width with sample data.
 
 ### Requirements
 
-- A Linux machine in your home network (Debian, Ubuntu, Raspberry Pi OS …) that can reach the Falcon Player (FPP)
-- Playlists on the FPP (show, optionally a kids' show, a request list)
+- A Linux machine in your home network (Debian, Ubuntu, Raspberry Pi OS) that can reach the Falcon Player (FPP), and `sudo` rights
+- The IP address of the FPP and playlists on it (show, optionally a kids' show, a request list)
 
-### Guided installation (recommended)
+### Your own page in three steps
+
+**1. Start the installation**
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/TimUx/fpp-web-control/main/install.sh | sudo bash
 ```
 
-The script asks its questions in English or German and installs nothing before you agree at the end:
+**2. Answer the questions.** Enter takes the suggestion. The app is only set up once you agree at the end.
 
-- **Variant:** with Docker (installed on request if missing) or without a container as a system service (Python 3.11 or newer)
-- **App:** name, language, time zone, FPP address (with a connection test), show buttons and request list (chosen from the playlists of your FPP), season, show times, schedule, access protection
-- **Network:** port and reverse proxy: none, Caddy with automatic HTTPS, Cloudflare Tunnel (only with Docker) or an existing one (Traefik labels, or ready-made examples for Caddy and nginx)
-- **Optional:** FalconBeat, donations, channels, notifications, volume, modes
-
-If you like to read scripts before running them, download [`install.sh`](install.sh) and start it with `sudo bash install.sh`.
-
-### Managing it with `fpp-control`
-
-The installation sets up the command `fpp-control`. `sudo fpp-control` opens a menu; everything also works directly:
-
-| Command | Purpose |
+| Section | What it is about |
 |---|---|
-| `sudo fpp-control status` | Is the app running, can it reach the FPP? |
-| `sudo fpp-control config` | Change all settings in a menu |
-| `sudo fpp-control set FPP_SHOW_VOLUME 80` | Change one setting and apply it (`get` shows, `unset` resets it) |
-| `sudo fpp-control network` | Change port, domain and reverse proxy |
-| `sudo fpp-control update` | Install the new version after a backup; if it doesn't start, the old one comes back. `update v1.17.0` picks a certain version |
-| `sudo fpp-control restart` | Restart the app (also `start`, `stop`) |
-| `sudo fpp-control logs -f` | Follow the log |
-| `sudo fpp-control backup` / `restore` | Back up settings and statistics and restore them |
-| `sudo fpp-control uninstall` | Remove the app |
+| Variant | With Docker (recommended; installed on request) or without a container as a system service |
+| Page | Name, language, time zone |
+| Falcon Player | Address with a connection test, show buttons and request list from the playlists of your FPP |
+| Times | Season, daily show times, automatic shows |
+| Access protection | No code, a fixed code or a daily code on the matrix |
+| Network | Port and reverse proxy: none, Caddy with HTTPS, Cloudflare Tunnel (only with Docker) or an existing one |
+| Optional | FalconBeat, donations, channels, notifications, volume, modes |
 
-While a show is playing or requests are waiting, `fpp-control` asks before it restarts the app. The settings are in `/opt/fpp-web-control/.env`; your own additions for Docker go into `docker-compose.override.yml` next to it. `fpp-control` doesn't manage Docker Swarm or installations set up by hand; when you switch over, it offers to take the `.env` from the folder you start it in.
+**3. Open the page.** You get the address at the end of the installation, at home for example `http://192.168.1.50:8080`. To check that everything works:
+
+```bash
+sudo fpp-control status
+```
+
+Every step in detail, preparation and troubleshooting: **[Installation and administration](docs/installation.md)**. To let visitors reach the page on the go: [Reaching the app from the internet](docs/internet-access.md).
+
+### Managing it
+
+`sudo fpp-control` opens a menu for everything else. The most important commands directly:
+
+| Task | Command |
+|---|---|
+| Change settings in a menu | `sudo fpp-control config` |
+| Change one setting | `sudo fpp-control set FPP_SHOW_END_TIME 21:30` |
+| Change port, domain, reverse proxy | `sudo fpp-control network` |
+| Install an update (with a backup) | `sudo fpp-control update` |
+| Restart the app | `sudo fpp-control restart` |
+| Follow the log | `sudo fpp-control logs -f` |
+| Back up, restore | `sudo fpp-control backup`, `sudo fpp-control restore` |
+| Remove the app | `sudo fpp-control uninstall` |
+
+If a new version doesn't start, `update` goes back to the old one. While a show is playing or requests are waiting, `fpp-control` asks before it restarts the app. [All commands explained](docs/installation.md#-managing-it-with-fpp-control).
+
+Have you been running the app by hand so far? This is how to [switch](docs/installation.md#-switching-from-a-manual-installation).
 
 ### Manual installation (Docker Compose)
+
+For everyone who maintains their own Compose file. `fpp-control` doesn't manage this installation.
 
 ```bash
 git clone https://github.com/TimUx/fpp-web-control.git
@@ -174,6 +190,8 @@ Every setting can be given in three ways. If a setting is given more than once, 
 1. **`config/config.json`** (key in the "config.json" column)
 2. **A file via `<VARIABLE>_FILE`**, e.g. `ACCESS_CODE_FILE=/run/secrets/fpp_access_code` (Docker secrets)
 3. **Environment variable** ("Variable" column)
+
+With the guided installation you change everything with `sudo fpp-control config` or `sudo fpp-control set VARIABLE VALUE`; the values are then in `/opt/fpp-web-control/.env` ([more](docs/installation.md#changing-settings)). The rest of this section is about manual installations.
 
 The included `docker-compose.yml` loads the `.env` file; in `docker-stack.yml` the variables are written directly into the file (see [Deployment](#-deployment)).
 
@@ -422,7 +440,7 @@ All settings (`NOTIFY_*`) and guides are in [NOTIFICATIONS.md](NOTIFICATIONS.md)
 
 ## 📦 Deployment
 
-There are two ready-made files:
+The easiest way is the [guided installation](docs/installation.md) with or without Docker. To run the app by hand there are two ready-made files:
 
 | File | For | Settings |
 |---|---|---|
@@ -490,7 +508,7 @@ lightshow.example.com {
 
 ### Without Docker
 
-The easiest way is the [guided installation](#guided-installation-recommended), which sets up a system service. By hand:
+The easiest way is the [guided installation](docs/installation.md), which sets up a system service. By hand:
 
 ```bash
 python3 -m venv venv && source venv/bin/activate
@@ -630,7 +648,8 @@ fpp-web-control/
 │   ├── icons/              # App icons for the home screen and installing
 │   └── LICENSES.md         # Licenses of the bundled files
 ├── deploy/                 # Reverse proxy guide and Traefik templates
-├── docs/                   # Guides (internet access, modes, genres) and screenshots
+├── install.sh              # Guided installation and administration (fpp-control)
+├── docs/                   # Guides (installation, internet access, modes, genres) and screenshots
 ├── config/config.example.json
 ├── docker-entrypoint.sh    # Creates config.js at start
 ├── Dockerfile, requirements.txt
@@ -664,7 +683,7 @@ To run a show, yes. To try the app, preview mode is enough.
 The basic functions use endpoints that have existed for a long time. The app is tested with FPP 10.4. The daily code on the matrix needs FPP's pixel overlay models.
 
 **The buttons are always locked.**
-Check the season (`showStartDate`, `showEndDate`) and the show times (`showStartTime`, `showEndTime`). The page shows the reason above the buttons. If it says "The light show controller can't be reached right now", the container can't reach the FPP.
+Check the season (`showStartDate`, `showEndDate`) and the show times (`showStartTime`, `showEndTime`). The page shows the reason above the buttons. If it says "The light show controller can't be reached right now", the app can't reach the FPP; `sudo fpp-control status` checks the connection.
 
 **The request list is empty.**
 `playlistRequests` must point to an existing FPP playlist with sequences.
@@ -685,7 +704,13 @@ Set `scheduledShowsEnabled` to `false`.
 In `data/statistics.json`. With the `data` directory mounted they survive restarts. The `/statistics` page shows the current calendar year; earlier years are available as an archive through the year selection (`/statistics?year=2025`).
 
 **The container reports "port already in use".**
-Change the left port in `docker-compose.yml`, e.g. `"8081:8000"`.
+With the guided installation choose another port with `sudo fpp-control network`, otherwise change the left port in `docker-compose.yml`, e.g. `"8081:8000"`.
+
+**How do I update the app?**
+With `sudo fpp-control update`, for a manual installation with `docker compose pull && docker compose up -d`.
+
+**The shows start at the wrong time.**
+Usually the time zone is missing: `sudo fpp-control set TZ Europe/Berlin`, by hand `TZ=Europe/Berlin` in `.env`.
 
 **The page shows the wrong language.**
 With `APP_LANGUAGE=auto` the browser language decides; the switch at the bottom of the page overrides it. To force one language, set `APP_LANGUAGE=en` (or `de`).

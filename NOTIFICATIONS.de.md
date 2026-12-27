@@ -11,6 +11,10 @@ FPP Web Control kann dich benachrichtigen, wenn
 
 ---
 
+> **Geführte Installation?** Dann am einfachsten mit `sudo fpp-control config` → „Benachrichtigungen an dich“;
+> `a` startet die geführte Einrichtung. Die Befehle mit `docker compose` weiter unten brauchst du nicht:
+> statt `docker compose up -d` gilt `sudo fpp-control restart`, statt `docker compose logs` gilt `sudo fpp-control logs`.
+>
 > **Wo werden die Einstellungen gesetzt?**
 > Die Beispiele zeigen Umgebungsvariablen (`NOTIFY_…`). Jede davon lässt sich auf drei Wegen setzen:
 >

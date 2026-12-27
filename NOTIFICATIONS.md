@@ -11,6 +11,10 @@ FPP Web Control can notify you automatically when:
 
 ---
 
+> **Guided installation?** Then the easiest way is `sudo fpp-control config` → "Notifications to you";
+> `a` starts the guided setup. You don't need the `docker compose` commands below:
+> use `sudo fpp-control restart` instead of `docker compose up -d` and `sudo fpp-control logs` instead of `docker compose logs`.
+>
 > **Where are the settings made?**
 > The examples in this guide show environment variables (`NOTIFY_…`). Each of them can be set
 > in three ways:

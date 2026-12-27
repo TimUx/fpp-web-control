@@ -17,6 +17,8 @@ All three are switched with addresses that carry a secret token. If several are 
 | `CONTROL_TOKEN` | `controlToken` | Secret for `/api/control` (also as `CONTROL_TOKEN_FILE`) | empty (switched off) |
 | `TEST_MODE_MINUTES` | `testModeMinutes` | Length of the test mode in minutes (1–720) | `60` |
 
+With the [guided installation](installation.md) `sudo fpp-control set CONTROL_TOKEN new` sets a random secret, and `sudo fpp-control links` shows all addresses ready to copy.
+
 The settings of the event mode are in [its section](#-event-mode).
 
 ---

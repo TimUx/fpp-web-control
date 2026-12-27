@@ -29,7 +29,7 @@ Besucher starten per Smartphone Shows, wünschen sich Lieder, hören die Musik s
 - [FAQ](#-faq)
 - [Lizenz](#-lizenz)
 
-Weitere Dokumente: [Betriebsarten](docs/modes.de.md) (Handbetrieb, Test, Veranstaltung), [Genre-Filter](docs/genres.de.md), [Aus dem Internet erreichbar machen](docs/internet-access.de.md), [deploy/README.de.md](deploy/README.de.md) (Reverse Proxy und FalconBeat), [NOTIFICATIONS.de.md](NOTIFICATIONS.de.md) (Benachrichtigungen), [ARCHITECTURE.md](ARCHITECTURE.md) (Aufbau), [CHANGELOG.md](CHANGELOG.md).
+Weitere Dokumente: [Installation und Verwaltung](docs/installation.de.md), [Betriebsarten](docs/modes.de.md) (Handbetrieb, Test, Veranstaltung), [Genre-Filter](docs/genres.de.md), [Aus dem Internet erreichbar machen](docs/internet-access.de.md), [deploy/README.de.md](deploy/README.de.md) (Reverse Proxy und FalconBeat), [NOTIFICATIONS.de.md](NOTIFICATIONS.de.md) (Benachrichtigungen), [ARCHITECTURE.md](ARCHITECTURE.md) (Aufbau), [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
@@ -85,43 +85,59 @@ Aufgenommen auf Handybreite mit Beispieldaten.
 
 ### Voraussetzungen
 
-- Ein Linux-Rechner im Heimnetz (Debian, Ubuntu, Raspberry Pi OS …), der den Falcon Player (FPP) erreicht
-- Auf dem FPP angelegte Playlists (Show, optional Kindershow, Wunschliste)
+- Ein Linux-Rechner im Heimnetz (Debian, Ubuntu, Raspberry Pi OS), der den Falcon Player (FPP) erreicht, und `sudo`-Rechte
+- Die IP-Adresse des FPP und dort angelegte Playlists (Show, optional Kindershow, Wunschliste)
 
-### Geführte Installation (empfohlen)
+### In drei Schritten zur eigenen Seite
+
+**1. Installation starten**
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/TimUx/fpp-web-control/main/install.sh | sudo bash
 ```
 
-Das Skript stellt Fragen auf Deutsch oder Englisch und installiert erst, wenn du am Ende zustimmst:
+**2. Fragen beantworten.** Enter übernimmt jeweils den Vorschlag. Die App wird erst eingerichtet, wenn du am Ende zustimmst.
 
-- **Variante:** mit Docker (fehlt es, wird es auf Wunsch installiert) oder ohne Container als Systemdienst (Python 3.11 oder neuer)
-- **App:** Name, Sprache, Zeitzone, FPP-Adresse (mit Verbindungstest), Show-Knöpfe und Wunschliste (Auswahl aus den Playlists deines FPP), Saison, Showzeiten, Zeitplan, Zugangsschutz
-- **Netzwerk:** Port und Reverse Proxy: keiner, Caddy mit automatischem HTTPS, Cloudflare Tunnel (nur mit Docker) oder ein vorhandener (Traefik-Labels bzw. fertige Beispiele für Caddy und nginx)
-- **Optional:** FalconBeat, Spenden, Kanäle, Benachrichtigungen, Lautstärke, Betriebsarten
-
-Wer Skripte vor dem Ausführen lesen möchte, lädt [`install.sh`](install.sh) herunter und startet es mit `sudo bash install.sh`.
-
-### Verwalten mit `fpp-control`
-
-Die Installation richtet den Befehl `fpp-control` ein. `sudo fpp-control` öffnet ein Menü; alles geht auch direkt:
-
-| Befehl | Zweck |
+| Abschnitt | Worum es geht |
 |---|---|
-| `sudo fpp-control status` | Läuft die App, ist der FPP erreichbar? |
-| `sudo fpp-control config` | Alle Einstellungen im Menü ändern |
-| `sudo fpp-control set FPP_SHOW_VOLUME 80` | Eine Einstellung ändern und übernehmen (`get` zeigt, `unset` setzt zurück) |
-| `sudo fpp-control network` | Port, Domain und Reverse Proxy ändern |
-| `sudo fpp-control update` | Neue Version einspielen, vorher Sicherung; startet sie nicht, geht es zurück zur alten. `update v1.17.0` wählt eine bestimmte Version |
-| `sudo fpp-control restart` | App neu starten (auch `start`, `stop`) |
-| `sudo fpp-control logs -f` | Protokoll mitlesen |
-| `sudo fpp-control backup` / `restore` | Einstellungen und Statistik sichern und zurückspielen |
-| `sudo fpp-control uninstall` | App entfernen |
+| Variante | Mit Docker (empfohlen; wird auf Wunsch installiert) oder ohne Container als Systemdienst |
+| Seite | Name, Sprache, Zeitzone |
+| Falcon Player | Adresse mit Verbindungstest, Show-Knöpfe und Wunschliste aus den Playlists deines FPP |
+| Zeiten | Saison, tägliche Showzeiten, automatische Shows |
+| Zugangsschutz | Kein Code, fester Code oder Tagescode an der Matrix |
+| Netzwerk | Port und Reverse Proxy: keiner, Caddy mit HTTPS, Cloudflare Tunnel (nur mit Docker) oder ein vorhandener |
+| Optional | FalconBeat, Spenden, Kanäle, Benachrichtigungen, Lautstärke, Betriebsarten |
 
-Läuft gerade eine Show oder warten Wünsche, fragt `fpp-control` vor einem Neustart nach. Die Einstellungen liegen in `/opt/fpp-web-control/.env`, eigene Ergänzungen für Docker in `docker-compose.override.yml` daneben. Docker Swarm und von Hand eingerichtete Installationen verwaltet `fpp-control` nicht; beim Umstieg übernimmt es auf Wunsch die `.env` aus dem Ordner, in dem du es startest.
+**3. Seite öffnen.** Die Adresse steht am Ende der Installation, im Heimnetz z. B. `http://192.168.1.50:8080`. Ob alles läuft, zeigt:
+
+```bash
+sudo fpp-control status
+```
+
+Jeder Schritt im Detail, Vorbereitung und Fehlersuche: **[Installation und Verwaltung](docs/installation.de.md)**. Damit Besucher die Seite unterwegs erreichen: [Aus dem Internet erreichbar machen](docs/internet-access.de.md).
+
+### Verwalten
+
+`sudo fpp-control` öffnet ein Menü für alles Weitere. Die wichtigsten Befehle direkt:
+
+| Aufgabe | Befehl |
+|---|---|
+| Einstellungen im Menü ändern | `sudo fpp-control config` |
+| Eine Einstellung ändern | `sudo fpp-control set FPP_SHOW_END_TIME 21:30` |
+| Port, Domain, Reverse Proxy ändern | `sudo fpp-control network` |
+| Update einspielen (mit Sicherung) | `sudo fpp-control update` |
+| App neu starten | `sudo fpp-control restart` |
+| Protokoll mitlesen | `sudo fpp-control logs -f` |
+| Sichern, zurückspielen | `sudo fpp-control backup`, `sudo fpp-control restore` |
+| App entfernen | `sudo fpp-control uninstall` |
+
+Startet eine neue Version nicht, kehrt `update` zur alten zurück. Läuft gerade eine Show oder warten Wünsche, fragt `fpp-control` vor einem Neustart nach. [Alle Befehle erklärt](docs/installation.de.md#-verwalten-mit-fpp-control).
+
+Du hast die App bisher von Hand betrieben? So geht der [Umstieg](docs/installation.de.md#-umstieg-von-einer-installation-von-hand).
 
 ### Installation von Hand (Docker Compose)
+
+Für alle, die ihre Compose-Datei selbst pflegen. `fpp-control` verwaltet diese Installation nicht.
 
 ```bash
 git clone https://github.com/TimUx/fpp-web-control.git
@@ -174,6 +190,8 @@ Jede Einstellung kann auf drei Wegen gesetzt werden. Bei mehreren Angaben gewinn
 1. **`config/config.json`** (Schlüssel in der Spalte „config.json“)
 2. **Datei per `<VARIABLE>_FILE`**, z. B. `ACCESS_CODE_FILE=/run/secrets/fpp_access_code` (Docker Secrets)
 3. **Umgebungsvariable** (Spalte „Variable“)
+
+Mit der geführten Installation änderst du alles bequem über `sudo fpp-control config` oder `sudo fpp-control set VARIABLE WERT`; die Werte stehen dann in `/opt/fpp-web-control/.env` ([mehr](docs/installation.de.md#einstellungen-ändern)). Der Rest dieses Abschnitts gilt für Installationen von Hand.
 
 Die mitgelieferte `docker-compose.yml` lädt die Datei `.env`, in `docker-stack.yml` stehen die Variablen direkt in der Datei (siehe [Deployment](#-deployment)).
 
@@ -422,7 +440,7 @@ Alle Einstellungen (`NOTIFY_*`) und Anleitungen stehen in [NOTIFICATIONS.de.md](
 
 ## 📦 Deployment
 
-Es gibt zwei fertige Dateien:
+Am einfachsten ist die [geführte Installation](docs/installation.de.md) mit oder ohne Docker. Für den Betrieb von Hand gibt es zwei fertige Dateien:
 
 | Datei | Für | Einstellungen |
 |---|---|---|
@@ -490,7 +508,7 @@ lichtershow.example.com {
 
 ### Ohne Docker
 
-Am einfachsten mit der [geführten Installation](#geführte-installation-empfohlen), die einen Systemdienst einrichtet. Von Hand:
+Am einfachsten mit der [geführten Installation](docs/installation.de.md), die einen Systemdienst einrichtet. Von Hand:
 
 ```bash
 python3 -m venv venv && source venv/bin/activate
@@ -630,7 +648,8 @@ fpp-web-control/
 │   ├── icons/              # App-Icons für Startbildschirm und Installation
 │   └── LICENSES.md         # Lizenzen der mitgelieferten Dateien
 ├── deploy/                 # Reverse-Proxy-Anleitung und Traefik-Vorlagen
-├── docs/                   # Anleitungen (Internet-Zugang, Betriebsarten, Genres) und Screenshots
+├── install.sh              # Geführte Installation und Verwaltung (fpp-control)
+├── docs/                   # Anleitungen (Installation, Internet-Zugang, Betriebsarten, Genres) und Screenshots
 ├── config/config.example.json
 ├── docker-entrypoint.sh    # Erzeugt config.js beim Start
 ├── Dockerfile, requirements.txt
@@ -664,7 +683,7 @@ Für den Betrieb ja. Zum Ausprobieren reicht der Vorschau-Modus.
 Die Grundfunktionen nutzen seit Langem vorhandene Endpunkte. Getestet ist die App mit FPP 10.4. Der Tagescode an der Matrix benötigt die Pixel-Overlay-Modelle von FPP.
 
 **Die Knöpfe sind immer gesperrt.**
-Saison (`showStartDate`, `showEndDate`) und Showzeiten (`showStartTime`, `showEndTime`) prüfen. Die Seite zeigt den Grund oberhalb der Knöpfe an. Steht dort „Lichtershow-Steuerung ist gerade nicht erreichbar“, erreicht der Container den FPP nicht.
+Saison (`showStartDate`, `showEndDate`) und Showzeiten (`showStartTime`, `showEndTime`) prüfen. Die Seite zeigt den Grund oberhalb der Knöpfe an. Steht dort „Lichtershow-Steuerung ist gerade nicht erreichbar“, erreicht die App den FPP nicht; `sudo fpp-control status` prüft die Verbindung.
 
 **Die Wunschliste ist leer.**
 `playlistRequests` muss auf eine vorhandene FPP-Playlist mit Sequenzen zeigen.
@@ -685,7 +704,13 @@ Der Code erscheint nur während der Showzeiten und nur, wenn nichts läuft. Der 
 In `data/statistics.json`. Mit eingebundenem `data`-Verzeichnis bleiben sie über Neustarts erhalten. Die Seite `/statistics` zeigt das aktuelle Kalenderjahr; frühere Jahre sind über die Jahresauswahl als Archiv erreichbar (`/statistics?year=2025`).
 
 **Der Container meldet „port already in use“.**
-In `docker-compose.yml` den linken Port ändern, z. B. `"8081:8000"`.
+Bei der geführten Installation mit `sudo fpp-control network` einen anderen Port wählen, sonst in `docker-compose.yml` den linken Port ändern, z. B. `"8081:8000"`.
+
+**Wie aktualisiere ich die App?**
+Mit `sudo fpp-control update`, bei einer Installation von Hand mit `docker compose pull && docker compose up -d`.
+
+**Die Shows starten zur falschen Uhrzeit.**
+Meist fehlt die Zeitzone: `sudo fpp-control set TZ Europe/Berlin`, von Hand `TZ=Europe/Berlin` in `.env`.
 
 ---
 

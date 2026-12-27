@@ -1652,6 +1652,7 @@ start_native() {
   ln -sfn "releases/${ST[VERSION]}" "${ST[DIR]}/current"
   write_launcher
   write_unit
+  fix_permissions # files copied into data/ by hand belong to root
   native_caddy || return 1
   systemctl daemon-reload
   systemctl enable "$UNIT_NAME" >/dev/null 2>&1
@@ -2068,8 +2069,8 @@ do_install() {
   define_settings
   printf '\n'
   say "Willkommen! Ich stelle dir jetzt ein paar Fragen und richte dann alles ein." "Welcome! I will ask you a few questions and then set everything up."
-  hint "Enter übernimmt den Vorschlag in [Klammern], ein einzelnes - leert ihn. Installiert wird erst nach deiner Bestätigung am Ende." \
-    "Enter takes the suggestion in [brackets], a single - empties it. Nothing is installed before you confirm at the end."
+  hint "Enter übernimmt den Vorschlag in [Klammern], ein einzelnes - leert ihn. Die App wird erst nach deiner Bestätigung am Ende eingerichtet." \
+    "Enter takes the suggestion in [brackets], a single - empties it. The app is only set up after you confirm at the end."
 
   need_command curl curl
   warn_other_instance || exit 1
@@ -2335,6 +2336,8 @@ FPP Web Control – Installation und Verwaltung
   sudo fpp-control uninstall             App entfernen
 
   -y, --yes   Rückfragen mit Ja beantworten
+
+Anleitung: https://github.com/TimUx/fpp-web-control/blob/main/docs/installation.de.md
 EOF
   else
     cat <<'EOF'
@@ -2356,6 +2359,8 @@ FPP Web Control – installation and administration
   sudo fpp-control uninstall             remove the app
 
   -y, --yes   answer questions with yes
+
+Guide: https://github.com/TimUx/fpp-web-control/blob/main/docs/installation.md
 EOF
   fi
 }

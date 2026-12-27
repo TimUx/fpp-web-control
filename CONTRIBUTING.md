@@ -39,7 +39,7 @@ Wenn du einen Bug findest:
    - **Beschreibung**: Was ist passiert? Was wurde erwartet?
    - **Schritte zur Reproduktion**: Wie kann der Bug nachgestellt werden?
    - **Umgebung**: FPP-Version, Browser, Betriebssystem
-   - **Logs**: Relevante Log-Ausgaben (`docker compose logs`)
+   - **Logs**: Relevante Log-Ausgaben (`sudo fpp-control logs` oder `docker compose logs`)
    - **Screenshots**: Falls relevant (UI-Bugs)
 
 **Beispiel:**
