@@ -9,6 +9,9 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+### Added
+- **Fertiges Image auch für den Raspberry Pi:** Neue Versionen erscheinen unter `ghcr.io/timux/fpp-web-control` jetzt zusätzlich für 64-Bit-ARM (`linux/arm64`). Docker wählt das passende Image selbst aus. Auf dem Raspberry Pi ist dafür ein 64-Bit-Betriebssystem nötig.
+
 ---
 
 ## [1.17.0] - 2026-12-23
