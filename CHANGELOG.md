@@ -11,6 +11,20 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ---
 
+## [1.18.1] - 2026-12-27
+
+### Fixed
+- **Kein Hintergrund-Effekt mehr zwischen den Liedern einer Show:** Fragte die App den FPP genau beim Start einer Show ab, galt er noch als untätig. Sie schaltete dann den Hintergrund wieder ein, der in jeder Pause zwischen zwei Liedern zu sehen war, und stellte den Ton für einige Sekunden auf die Ruhelautstärke.
+- Ein Wunsch, der sich nicht starten lässt, wird nach drei Versuchen aus der Warteschlange genommen. Bisher versuchte die App es endlos, und das Haus blieb dunkel.
+- Ein unerwarteter Fehler beendet die Statusabfrage und den Zeitplan nicht mehr.
+
+### Changed
+- **Shows und Wünsche steuern den Hintergrund-Effekt jetzt selbst:** Vor dem Start einer Show, eines Wunsches oder der Zufallslieder hält die App ihn an und sperrt ihn, bis nichts mehr läuft und kein Wunsch mehr wartet. Die Abfrage des FPP erkennt das Ende und dient sonst als Sicherheitsnetz. Startet etwas anderes den Effekt während einer Show, z. B. der FPP-Scheduler, hält die App ihn wieder an.
+- Eine laufende oder gerade startende Show kann nur noch von einer geplanten Show abgelöst werden, nicht mehr von einem gleichzeitigen Wunsch oder einer zweiten Show.
+- Pausiert der FPP oder spielt er nach „Stop Gracefully“ noch das letzte Lied, gilt die Show nicht mehr als beendet.
+
+---
+
 ## [1.18.0] - 2026-12-27
 
 ### Added

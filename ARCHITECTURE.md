@@ -102,6 +102,8 @@ Alle Threads starten beim Import von `app.py` (`boot_threads()`).
 | `falconbeat_worker` | 30 s (Plugin am FPP: alle 2 Minuten) | Prüft, ob Musik im Browser angeboten werden kann (nicht bei `FALCONBEAT_MODE=off`) |
 | `code_display_worker` | 1,5 s während der Showzeiten; während ein Lied läuft, erst kurz vor dessen Ende wieder | Zeigt den Tagescode an der Matrix, solange der FPP im Leerlauf ist oder nur die Musik des Veranstaltungsmodus spielt (nur bei gesetztem `CODE_MATRIX_MODEL`) |
 
+**Hintergrund-Effekt:** Alles, was die App abspielt, startet in `playback_start()`. Das setzt `state["playback"]`, hält den Effekt an und lässt immer nur einen Start zur selben Zeit zu. Solange `playback` gesetzt ist, startet `start_background_effect()` nichts. Freigegeben wird es nur vom `status_worker`, wenn der FPP nach dem Start wieder untätig ist. Antworten, die er vor dem Start gab, zählen nicht; meldet er die Playlist gar nicht, endet die Sperre nach `START_GRACE_SECONDS` (15 s). Schlägt der Start fehl, entfällt sie sofort. Läuft beim Neustart der App schon eine bekannte Playlist, übernimmt der `status_worker` sie. Alle `BACKGROUND_CHECK_SECONDS` (15 s) prüft er, ob der Effekt trotzdem läuft, und hält ihn dann an.
+
 Netzwerkzugriffe geschehen außerhalb der Sperre `state_lock`, damit `/api/state` nie auf den FPP warten muss.
 
 ### Routen
@@ -202,6 +204,7 @@ Der Server setzt die Sperren auch selbst durch, nicht nur die Oberfläche.
 state = {
     "queue": [],                    # Wünsche: title, sequenceName, mediaName, duration, owner
     "current_request": None,        # der Wunsch, der gerade läuft
+    "playback": None,               # was die App gerade spielt (Show, Wunsch, Zufallslieder); sperrt den Hintergrund-Effekt
     "scheduled_show_active": False,
     "last_status": {},              # letzter FPP-Status (gekürzt)
     "now_playing": None,            # title, kind (show|wish|music|random), secondsRemaining
