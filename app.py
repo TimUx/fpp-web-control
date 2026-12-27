@@ -8,11 +8,12 @@ import random
 import re
 import threading
 import time
+from contextlib import contextmanager
 from datetime import datetime as dt_datetime
 from datetime import timedelta as dt_timedelta
 from datetime import time as dt_time
 from pathlib import Path
-from typing import Callable, Any, Dict, List, Optional
+from typing import Callable, Any, Dict, Iterator, List, Optional
 
 import requests
 from flask import Flask, Response, jsonify, redirect, request, send_from_directory, g
@@ -139,9 +140,14 @@ POLL_INTERVAL_SECONDS = max(5, int(_cfg("fppPollIntervalMs", "FPP_POLL_INTERVAL_
 # (locks, queue, speaker button) follows FPP without a long delay.
 ACTIVE_POLL_INTERVAL_SECONDS = min(5, POLL_INTERVAL_SECONDS)
 REQUEST_TIMEOUT = 8
-# After a wish was started FPP may report "idle" for a moment; until then that
-# does not count as "the wish is over".
-WISH_START_GRACE_SECONDS = 15
+# After a start FPP may report "idle" for a moment; until then that does not
+# count as "the show (or wish) is over".
+START_GRACE_SECONDS = 15
+# While a show or wish plays: how often to check that no background effect
+# runs beside it (started e.g. by FPP's own scheduler).
+BACKGROUND_CHECK_SECONDS = 15
+# A wish that cannot be started this many times is dropped from the queue.
+WISH_START_ATTEMPTS = 3
 # Scheduled shows, e.g. "17:00=playlist2,19:00=playlist1" (or a JSON list in
 # config.json). Empty = built-in default (17:00 playlist 2, 18-21:00 playlist 1).
 SHOW_SCHEDULE_RAW = _cfg("showSchedule", "FPP_SHOW_SCHEDULE", "")
@@ -456,8 +462,10 @@ state: Dict[str, Any] = {
     "wish_starting": False,
     # The temporary wish playlist may exist at FPP (unknown at start: clean up once).
     "temp_playlist_exists": True,
-    # When the current wish was started: FPP may still say "idle" for a moment.
-    "wish_started_at": 0.0,
+    # The show, wish or random songs playing now (None = nothing), from before
+    # the start command until FPP reports the end. While it is set nothing
+    # starts the background effect. See playback_start().
+    "playback": None,
     "scheduled_show_active": False,
     "last_status": {},
     "next_show": None,
@@ -481,13 +489,10 @@ state: Dict[str, Any] = {
     # Event mode (None = off, else since when): music playlist and random
     # songs fill the gaps between shows and wishes, show times are lifted.
     "event_since": None,
-    # Random songs of the event mode: being started / playing, when they
-    # were started (FPP may still say "idle"), when the last ones ended
-    # (monotonic) and which titles played lately (no quick repeats).
+    # Random songs of the event mode: being started / playing, when the last
+    # ones ended (monotonic) and which titles played lately (no quick repeats).
     "event_random_starting": False,
     "event_random_active": False,
-    "event_random_seen": False,
-    "event_random_started_at": 0.0,
     "event_random_last": 0.0,
     "event_random_recent": [],
     # Playing time of each show button in seconds ({"playlist1": 1260}),
@@ -1118,7 +1123,11 @@ def compute_locks(status: Dict[str, Any], queue: List[Dict[str, Any]], current_r
     request_norm = normalize(PLAYLIST_REQUESTS)
     temp_norm = normalize("__wish_single__")
 
-    standard_running = status.get("is_running") and playlist_norm in show_playlists
+    # A show counts from its start on, not only once FPP reports it.
+    playback = state.get("playback") or {}
+    standard_running = (status.get("is_running") and playlist_norm in show_playlists) or (
+        playback.get("kind") == "show" and playback.get("playlist") in show_playlists
+    )
     wish_running = (status.get("is_running") and playlist_norm in {request_norm, temp_norm}) or bool(current_request)
     testing = test_mode_active()
     lifted = testing or event_mode_active()
@@ -1382,7 +1391,9 @@ def fetch_fpp_status(max_age: float = 0.0) -> Dict[str, Any]:
             cached = _status_cache["value"]
             if cached is not None and time.monotonic() - _status_cache["at"] <= max_age:
                 return dict(cached)
+    asked_at = time.monotonic()
     status = _parse_fpp_status(_fetch_status_payload())
+    status["asked_at"] = asked_at
     with _status_cache_lock:
         _status_cache["value"] = status
         _status_cache["at"] = time.monotonic()
@@ -1397,6 +1408,8 @@ def _parse_fpp_status(payload: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "is_running": is_running,
         "is_idle": name == "idle",
+        # Still busy although not "playing": paused or playing out its last song.
+        "is_busy": is_running or name.startswith(("paus", "stopping")),
         "seconds_remaining": _to_int(payload.get("seconds_remaining")),
         "playlist_name": playlist_name,
         "mode_name": payload.get("mode_name") or payload.get("mode"),
@@ -1592,6 +1605,62 @@ def start_playlist(name: str, before_start: Optional[Callable[[], None]] = None,
     raise requests.RequestException("; ".join(errors))
 
 
+class ShowHasPriority(Exception):
+    """A show plays or is being started: nothing else may cut it off."""
+
+
+# One start at a time: a wish and a scheduled show never mix their commands.
+_playback_start_lock = threading.Lock()
+
+
+@contextmanager
+def playback_start(kind: str, playlist: str, over_show: bool = False) -> Iterator[None]:
+    """Everything the app plays starts inside this block.
+
+    From here until FPP reports the end (see ``_status_round``) the playback
+    owns the house: the background effect is stopped, and nothing starts it
+    again. If the start fails the background may come back right away.
+    ``kind``: "show", "wish" or "random"; only a scheduled show may replace
+    another show (``over_show``), anything else gets ``ShowHasPriority``.
+    """
+    with _playback_start_lock:
+        playback = {"kind": kind, "playlist": normalize(playlist), "started_at": None, "seen": False, "checked_at": 0.0}
+        with state_lock:
+            if not over_show and show_is_playing():
+                raise ShowHasPriority()
+            state["playback"] = playback
+        try:
+            stop_effects_and_blackout()
+            yield
+        except BaseException:
+            with state_lock:
+                if state.get("playback") is playback:
+                    state["playback"] = None
+            if kind == "show":
+                wake_status_worker(0.1)  # a wish is tried again at the next check
+            raise
+        with state_lock:
+            playback["started_at"] = time.monotonic()
+
+
+def show_is_playing() -> bool:
+    """A show the app knows of plays or is being started."""
+    with state_lock:
+        return (state.get("playback") or {}).get("kind") == "show"
+
+
+def known_playback(playlist_name: str) -> Optional[str]:
+    """Kind of a running playlist the app did not start itself (e.g. before
+    the app was restarted, or by hand at FPP); None = not one of ours."""
+    if playlist_name == normalize(EVENT_RANDOM_PLAYLIST):
+        return "random"
+    if playlist_name in {normalize(PLAYLIST_REQUESTS), normalize("__wish_single__")}:
+        return "wish"
+    shows = {normalize(show["playlist"]) for show in SHOWS}
+    shows.update(normalize(playlist) for _, playlist in SHOW_SCHEDULE)
+    return "show" if playlist_name in shows else None
+
+
 def stop_effects_and_blackout() -> None:
     cancel_wish_title()
     stop_background_effect()
@@ -1674,26 +1743,57 @@ def background_effect_running() -> Optional[bool]:
     )
 
 
+# Held while the background effect is switched. A start decided on just before
+# a show began is either stopped by that show or does not happen any more.
+_background_lock = threading.RLock()
+
+
+def background_allowed() -> bool:
+    """Nothing the app knows of plays, and it is in control."""
+    with state_lock:
+        return state.get("playback") is None and control_enabled()
+
+
 def stop_background_effect() -> None:
     if not BACKGROUND_EFFECT:
         return
-    try:
-        fpp_command("FSEQ Effect Stop", BACKGROUND_EFFECT)
-    except requests.RequestException:
-        pass
+    with _background_lock:
+        try:
+            fpp_command("FSEQ Effect Stop", BACKGROUND_EFFECT)
+        except requests.RequestException:
+            pass
+        with state_lock:
+            state["background_active"] = False
+
+
+def keep_background_off() -> None:
+    """A show or wish plays: stop a background effect found running beside it."""
+    if not BACKGROUND_EFFECT or not background_effect_running():
+        return
+    logger.warning("Background effect ran during a show or wish: stopped.")
+    stop_background_effect()
     with state_lock:
-        state["background_active"] = False
+        state["background_owed"] = True
 
 
 def start_background_effect() -> None:
+    """Start the background effect unless it runs already or something plays."""
     if not BACKGROUND_EFFECT:
         return
+    with _background_lock:
+        if background_allowed():
+            _start_background_effect()
+
+
+def _start_background_effect() -> None:
     # Ask FPP rather than trust our own flag: after an fppd restart the
     # effect is gone while the flag still says it runs.
     running = background_effect_running()
     if running is None:
         with state_lock:
             running = bool(state.get("background_active"))
+    if not background_allowed():
+        return  # a show began meanwhile
     if running:
         with state_lock:
             state["background_active"] = True
@@ -1715,15 +1815,18 @@ def resume_background_effect() -> None:
     """Everything is over. Within the show times the background always runs;
     outside them it is left alone (FPP may run it as normal Christmas lights
     until late), except that a background the app stopped for its own show
-    or wish is put back."""
-    with state_lock:
-        owed = bool(state.get("background_owed"))
-        phase = state.get("volume_phase")
-    if phase != "idle":
-        set_fpp_volume(IDLE_VOLUME, "idle")
-    if is_quiet_hours() and not owed and not event_mode_active():
-        return
-    start_background_effect()
+    or wish is put back. Does nothing if a show began in the meantime."""
+    with _background_lock:
+        if not background_allowed():
+            return
+        with state_lock:
+            owed = bool(state.get("background_owed"))
+            phase = state.get("volume_phase")
+        if phase != "idle":
+            set_fpp_volume(IDLE_VOLUME, "idle")
+        if is_quiet_hours() and not owed and not event_mode_active():
+            return
+        start_background_effect()
 
 
 EVENT_MUSIC_VOLUME = _parse_volume(EVENT_MUSIC_VOLUME_RAW) if EVENT_MUSIC_VOLUME_RAW else None
@@ -1768,7 +1871,7 @@ def event_random_due() -> bool:
 def start_event_music() -> None:
     """Background effect (with the code on the matrix) plus the music playlist."""
     start_background_effect()
-    if not EVENT_MUSIC_PLAYLIST:
+    if not EVENT_MUSIC_PLAYLIST or not background_allowed():
         return
     if time.monotonic() - _event_music_failed_at["at"] < EVENT_MUSIC_RETRY_SECONDS:
         return
@@ -1827,8 +1930,8 @@ def start_event_random(songs: List[Dict[str, Any]]) -> None:
             "mainPlaylist_duration": seconds,
         },
     })
-    stop_effects_and_blackout()
-    start_playlist(EVENT_RANDOM_PLAYLIST)
+    with playback_start("random", EVENT_RANDOM_PLAYLIST):
+        start_playlist(EVENT_RANDOM_PLAYLIST)
 
 
 def _playlist_file_url(name: str) -> str:
@@ -2066,8 +2169,22 @@ def _build_single_song_playlist(temp_name: str, entry: Dict[str, Any]) -> None:
 
 
 def start_request_song(entry: Dict[str, Any]) -> None:
-    stop_effects_and_blackout()
+    """Play one wish. Raises ``ShowHasPriority`` if a show got in first."""
+    with playback_start("wish", "__wish_single__"):
+        _start_request_song(entry)
 
+
+def wish_start_failed(entry: Dict[str, Any], error: Exception) -> None:
+    """Try a wish again later, but not forever: the house would stay dark."""
+    with state_lock:
+        entry["failed_starts"] = entry.get("failed_starts", 0) + 1
+        drop = entry["failed_starts"] >= WISH_START_ATTEMPTS
+        if drop:
+            state["queue"][:] = [e for e in state["queue"] if e is not entry]
+    logger.warning("Wish '%s' could not be started%s: %s", entry.get("title"), ", dropped" if drop else "", error)
+
+
+def _start_request_song(entry: Dict[str, Any]) -> None:
     seq = entry.get("sequenceName") or entry.get("sequence")
     media = entry.get("mediaName") or entry.get("media")
 
@@ -2453,228 +2570,258 @@ def _status_sleep(active: bool) -> None:
 
 
 def status_worker():
+    """Follows FPP: notices the end of shows and wishes, plays the queue and
+    makes sure the house is never left dark. Must survive any error."""
     update_next_show()
     while True:
-        expire_test_mode()
         try:
-            status = fetch_fpp_status(max_age=STATUS_SHARE_SECONDS)
-        except Exception:
-            with state_lock:
-                state["fpp_reachable"] = False
-                state["now_playing"] = None
-                # FPP may come back rebooted, at its saved volume (the volume
-                # command doesn't save it): set it again then.
-                state["volume_phase"] = None
-                state["volume_song"] = None
-            _status_sleep(False)
-            continue
+            active = _status_round()
+        except Exception:  # noqa: BLE001 - this thread is the safety net
+            logger.exception("Status check failed, trying again")
+            active = False
+        _status_sleep(active)
 
-        now_playing = build_now_playing(status)
-        refresh_show_seconds()
 
-        if not control_enabled():
-            # Manual mode: only report what plays, never act.
-            with state_lock:
-                state["last_status"] = status
-                state["fpp_reachable"] = True
-                state["now_playing"] = now_playing
-            _status_sleep(False)
-            continue
+def _status_round() -> bool:
+    """One check of FPP and what follows from it. True = something plays or waits."""
+    expire_test_mode()
+    try:
+        status = fetch_fpp_status(max_age=STATUS_SHARE_SECONDS)
+        asked_at = status.pop("asked_at")
+    except Exception:
+        with state_lock:
+            state["fpp_reachable"] = False
+            state["now_playing"] = None
+            # FPP may come back rebooted, at its saved volume (the volume
+            # command doesn't save it): set it again then.
+            state["volume_phase"] = None
+            state["volume_song"] = None
+        return False
 
-        # Plan actions without holding the lock during network calls.
-        action = None
-        volume_song: Optional[str] = None
-        entry_to_start: Optional[Dict[str, Any]] = None
-        delete_temp = False
-        delete_random = False
-        event = event_mode_active()
-        music_running = event_music_playing(status)
+    now_playing = build_now_playing(status)
+    refresh_show_seconds()
 
+    if not control_enabled():
+        # Manual mode: only report what plays, never act.
         with state_lock:
             state["last_status"] = status
             state["fpp_reachable"] = True
             state["now_playing"] = now_playing
-            queue: List[Dict[str, Any]] = state["queue"]
-            current_request = state.get("current_request")
-            scheduled_active = state.get("scheduled_show_active", False)
+        return False
 
-            playlist_match_requests = normalize(PLAYLIST_REQUESTS) == status.get("playlist_name")
-            playlist_match_temp = normalize("__wish_single__") == status.get("playlist_name")
-            random_active = bool(state.get("event_random_active"))
-            starting = state.get("wish_starting") or state.get("event_random_starting") or (
-                current_request is not None
-                and not status.get("is_running")
-                and time.monotonic() - state.get("wish_started_at", 0.0) < WISH_START_GRACE_SECONDS
-            ) or (
-                random_active
-                and not state.get("event_random_seen")
-                and not status.get("is_running")
-                and time.monotonic() - state.get("event_random_started_at", 0.0) < WISH_START_GRACE_SECONDS
+    # Plan actions without holding the lock during network calls.
+    action = None
+    volume_song: Optional[str] = None
+    entry_to_start: Optional[Dict[str, Any]] = None
+    delete_temp = False
+    delete_random = False
+    event = event_mode_active()
+    music_running = event_music_playing(status)
+    # A show or wish plays (the event music does not count, it gives way).
+    busy = bool(status.get("is_busy")) and not music_running
+    check_background = False
+
+    with state_lock:
+        state["last_status"] = status
+        state["fpp_reachable"] = True
+        state["now_playing"] = now_playing
+        queue: List[Dict[str, Any]] = state["queue"]
+        current_request = state.get("current_request")
+        scheduled_active = state.get("scheduled_show_active", False)
+
+        playlist_match_requests = normalize(PLAYLIST_REQUESTS) == status.get("playlist_name")
+        playlist_match_temp = normalize("__wish_single__") == status.get("playlist_name")
+        random_active = bool(state.get("event_random_active"))
+
+        playback = state.get("playback")
+        kind = known_playback(status.get("playlist_name") or "") if busy and playback is None else None
+        if kind:
+            # Running already, but not started by this app (or before it was
+            # restarted): the same rules apply.
+            playback = state["playback"] = {
+                "kind": kind, "playlist": status.get("playlist_name"),
+                "started_at": asked_at, "seen": True, "checked_at": 0.0,
+            }
+        # Only an answer FPP gave after the start says anything about it.
+        answered = playback is not None and playback["started_at"] is not None and asked_at >= playback["started_at"]
+        if answered and busy:
+            playback["seen"] = True
+        starting = state.get("wish_starting") or state.get("event_random_starting") or (
+            playback is not None
+            and (
+                not answered
+                or (not playback["seen"] and time.monotonic() - playback["started_at"] < START_GRACE_SECONDS)
             )
-            if random_active and status.get("playlist_name") == normalize(EVENT_RANDOM_PLAYLIST):
-                state["event_random_seen"] = True
+        )
 
-            if starting:
-                # A wish is being started, or FPP has not reported it yet:
-                # decide nothing now (it would end or restart the wish).
-                pass
-            elif status.get("is_running") and not music_running:
-                if (
-                    random_active
-                    and status.get("playlist_name")
-                    and status.get("playlist_name") != normalize(EVENT_RANDOM_PLAYLIST)
-                ):
-                    # A show took over from the random songs.
-                    state["event_random_active"] = False
-                    state["event_random_last"] = time.monotonic()
-                # A show started directly at FPP gets the show volume too, and
-                # a new period applies from the next song on (never mid-song).
-                target = show_volume()
-                song = status.get("current_sequence")
-                if state.get("volume_phase") == "show" and state.get("volume_song") is None:
-                    # Set at the start, before FPP named the song: it is this one.
-                    state["volume_song"] = song
-                if target is not None and (
-                    state.get("volume_phase") != "show"
-                    or (target != state.get("volume_value") and song != state.get("volume_song"))
-                ):
-                    action = "show_volume"
-                    volume_song = song
-                # If a scheduled show is running, ensure queue is paused.
-                if scheduled_active and (playlist_match_requests or playlist_match_temp):
-                    # Unexpected playlist; mark for restart after schedule.
-                    state["current_request"] = None
-                if (
-                    current_request
-                    and status.get("playlist_name")
-                    and not (playlist_match_requests or playlist_match_temp)
-                ):
-                    # Another playlist runs: the request was interrupted. (No
-                    # name at all is a moment between two entries, not that.)
-                    state["current_request"] = None
-            else:
-                # Nothing runs (or only the event music, which gives way).
-                # Only once after a wish, not on every poll.
-                delete_temp = bool(state.get("temp_playlist_exists"))
-                state["temp_playlist_exists"] = False
-                if random_active:
-                    # The random songs are over: the pause until the next ones starts now.
-                    state["event_random_active"] = False
-                    state["event_random_last"] = time.monotonic()
-                    delete_random = True
-                # No playlist running: advance queue or resume after schedule.
-                if quiet_now():
-                    # No new wishes outside the show times; whatever ran is over.
-                    state["current_request"] = None
-                    state["scheduled_show_active"] = False
-                    action = "resume_background"
-                elif scheduled_active:
-                    state["scheduled_show_active"] = False
-                    if queue:
-                        # resume queued wishes
-                        entry_to_start = queue[0]
-                        action = "start_entry"
-                    else:
-                        action = "resume_background"
-                elif current_request:
-                    # request finished
-                    if queue and queue[0] == current_request:
-                        queue.pop(0)
-                    state["current_request"] = None
-                    if queue:
-                        entry_to_start = queue[0]
-                        action = "start_entry"
-                    else:
-                        action = "resume_background"
-                elif queue and not quiet_now():
+        if starting:
+            # Something is being started, or FPP has not reported it yet:
+            # decide nothing now (it would end the show or restart the wish).
+            pass
+        elif busy:
+            if playback is not None and time.monotonic() - playback["checked_at"] >= BACKGROUND_CHECK_SECONDS:
+                playback["checked_at"] = time.monotonic()
+                check_background = True
+            if (
+                random_active
+                and status.get("playlist_name")
+                and status.get("playlist_name") != normalize(EVENT_RANDOM_PLAYLIST)
+            ):
+                # A show took over from the random songs.
+                state["event_random_active"] = False
+                state["event_random_last"] = time.monotonic()
+            # A show started directly at FPP gets the show volume too, and
+            # a new period applies from the next song on (never mid-song).
+            target = show_volume()
+            song = status.get("current_sequence")
+            if state.get("volume_phase") == "show" and state.get("volume_song") is None:
+                # Set at the start, before FPP named the song: it is this one.
+                state["volume_song"] = song
+            if target is not None and (
+                state.get("volume_phase") != "show"
+                or (target != state.get("volume_value") and song != state.get("volume_song"))
+            ):
+                action = "show_volume"
+                volume_song = song
+            # If a scheduled show is running, ensure queue is paused.
+            if scheduled_active and (playlist_match_requests or playlist_match_temp):
+                # Unexpected playlist; mark for restart after schedule.
+                state["current_request"] = None
+            if (
+                current_request
+                and status.get("playlist_name")
+                and not (playlist_match_requests or playlist_match_temp)
+            ):
+                # Another playlist runs: the request was interrupted. (No
+                # name at all is a moment between two entries, not that.)
+                state["current_request"] = None
+        else:
+            # Nothing runs (or only the event music, which gives way): from
+            # here on the background may run again.
+            state["playback"] = None
+            # Only once after a wish, not on every poll.
+            delete_temp = bool(state.get("temp_playlist_exists"))
+            state["temp_playlist_exists"] = False
+            if random_active:
+                # The random songs are over: the pause until the next ones starts now.
+                state["event_random_active"] = False
+                state["event_random_last"] = time.monotonic()
+                delete_random = True
+            # No playlist running: advance queue or resume after schedule.
+            if quiet_now():
+                # No new wishes outside the show times; whatever ran is over.
+                state["current_request"] = None
+                state["scheduled_show_active"] = False
+                action = "resume_background"
+            elif scheduled_active:
+                state["scheduled_show_active"] = False
+                if queue:
+                    # resume queued wishes
                     entry_to_start = queue[0]
                     action = "start_entry"
                 else:
                     action = "resume_background"
-                if action == "resume_background" and event:
-                    # Event mode: random songs when due (after the current
-                    # music track), else music (keep it playing).
-                    remaining = status.get("seconds_remaining")
-                    track_left = remaining if music_running and isinstance(remaining, int) else 0
-                    if event_random_due() and track_left <= EVENT_TRACK_END_SECONDS:
-                        action = "event_random"
-                    elif music_running:
-                        if event_random_due():
-                            wake_status_worker(max(0.5, track_left - EVENT_TRACK_END_SECONDS))
-                        action = "event_keep"
-                    else:
-                        action = "event_music"
+            elif current_request:
+                # request finished
+                if queue and queue[0] == current_request:
+                    queue.pop(0)
+                state["current_request"] = None
+                if queue:
+                    entry_to_start = queue[0]
+                    action = "start_entry"
+                else:
+                    action = "resume_background"
+            elif queue and not quiet_now():
+                entry_to_start = queue[0]
+                action = "start_entry"
+            else:
+                action = "resume_background"
+            if action == "resume_background" and event:
+                # Event mode: random songs when due (after the current
+                # music track), else music (keep it playing).
+                remaining = status.get("seconds_remaining")
+                track_left = remaining if music_running and isinstance(remaining, int) else 0
+                if event_random_due() and track_left <= EVENT_TRACK_END_SECONDS:
+                    action = "event_random"
+                elif music_running:
+                    if event_random_due():
+                        wake_status_worker(max(0.5, track_left - EVENT_TRACK_END_SECONDS))
+                    action = "event_keep"
+                else:
+                    action = "event_music"
 
-        # Execute slow operations outside the lock to avoid blocking /api/state.
-        if delete_temp:
-            delete_finished_wish_playlist()
-        if delete_random:
-            delete_playlist(EVENT_RANDOM_PLAYLIST)
+    # Execute slow operations outside the lock to avoid blocking /api/state.
+    if delete_temp:
+        delete_finished_wish_playlist()
+    if delete_random:
+        delete_playlist(EVENT_RANDOM_PLAYLIST)
 
-        if action == "show_volume":
-            set_fpp_volume(show_volume(), "show", volume_song)
-        elif action == "resume_background":
-            resume_background_effect()
-        elif action == "event_keep":
-            start_background_effect()
-        elif action == "event_music":
-            start_event_music()
-        elif action == "event_random":
-            with state_lock:
-                claimed = (
-                    not state.get("event_random_starting")
-                    and not state.get("wish_starting")
-                    and state.get("current_request") is None
-                    and not state["queue"]
-                )
-                if claimed:
-                    state["event_random_starting"] = True
-            if claimed:
-                try:
-                    songs = pick_event_songs()
-                    if not songs:
-                        raise ValueError("no song with a sequence on the wish list")
-                    start_event_random(songs)
-                    titles = [str(s.get("title")) for s in songs]
-                    logger.info("Event mode: random songs %s", ", ".join(titles))
-                    with state_lock:
-                        state["event_random_active"] = True
-                        state["event_random_seen"] = False
-                        state["event_random_started_at"] = time.monotonic()
-                        recent = state.get("event_random_recent") or []
-                        state["event_random_recent"] = recent + [normalize(title) for title in titles]
-                except (requests.RequestException, ValueError) as exc:
-                    logger.warning("Event mode: random songs could not be started: %s", exc)
-                    with state_lock:
-                        state["event_random_last"] = time.monotonic()  # try again after the pause
-                finally:
-                    with state_lock:
-                        state["event_random_starting"] = False
-        elif action == "start_entry" and entry_to_start:
-            with state_lock:
-                claimed = not state.get("wish_starting") and state.get("current_request") is None
-                if claimed:
-                    state["wish_starting"] = True
-            if claimed:
-                try:
-                    start_request_song(entry_to_start)
-                    with state_lock:
-                        state["current_request"] = entry_to_start
-                        state["wish_started_at"] = time.monotonic()
-                except requests.RequestException as exc:
-                    logger.warning("Wish '%s' could not be started: %s", entry_to_start.get("title"), exc)
-                    with state_lock:
-                        state["current_request"] = None
-                finally:
-                    with state_lock:
-                        state["wish_starting"] = False
+    if check_background:
+        keep_background_off()
 
+    if action == "show_volume":
+        set_fpp_volume(show_volume(), "show", volume_song)
+    elif action == "resume_background":
+        resume_background_effect()
+    elif action == "event_keep":
+        start_background_effect()
+    elif action == "event_music":
+        start_event_music()
+    elif action == "event_random":
         with state_lock:
-            active = bool(
-                status.get("is_running") or state["queue"] or state.get("current_request")
-                or state.get("event_random_active")
+            claimed = (
+                not state.get("event_random_starting")
+                and not state.get("wish_starting")
+                and state.get("current_request") is None
+                and not state["queue"]
             )
-        _status_sleep(active)
+            if claimed:
+                state["event_random_starting"] = True
+        if claimed:
+            try:
+                songs = pick_event_songs()
+                if not songs:
+                    raise ValueError("no song with a sequence on the wish list")
+                start_event_random(songs)
+                titles = [str(s.get("title")) for s in songs]
+                logger.info("Event mode: random songs %s", ", ".join(titles))
+                with state_lock:
+                    state["event_random_active"] = True
+                    recent = state.get("event_random_recent") or []
+                    state["event_random_recent"] = recent + [normalize(title) for title in titles]
+            except ShowHasPriority:
+                pass
+            except (requests.RequestException, ValueError) as exc:
+                logger.warning("Event mode: random songs could not be started: %s", exc)
+                with state_lock:
+                    state["event_random_last"] = time.monotonic()  # try again after the pause
+            finally:
+                with state_lock:
+                    state["event_random_starting"] = False
+    elif action == "start_entry" and entry_to_start:
+        with state_lock:
+            claimed = not state.get("wish_starting") and state.get("current_request") is None
+            if claimed:
+                state["wish_starting"] = True
+        if claimed:
+            try:
+                start_request_song(entry_to_start)
+                with state_lock:
+                    state["current_request"] = entry_to_start
+            except ShowHasPriority:
+                pass  # it stays in the queue until the show is over
+            except Exception as exc:  # noqa: BLE001 - e.g. an unexpected answer
+                wish_start_failed(entry_to_start, exc)
+            finally:
+                with state_lock:
+                    state["wish_starting"] = False
+
+    with state_lock:
+        active = bool(
+            status.get("is_running") or state["queue"] or state.get("current_request")
+            or state.get("event_random_active") or state.get("playback")
+        )
+    return active
 
 
 def scheduler_worker():
@@ -2695,14 +2842,15 @@ def scheduler_worker():
                 time.sleep(1)
                 continue
             playlist = info.get("playlist")
-            with state_lock:
-                state["scheduled_show_active"] = True
-                state["current_request"] = None
             try:
-                stop_effects_and_blackout()
-                start_playlist(playlist)
+                with playback_start("show", playlist, over_show=True):
+                    with state_lock:
+                        state["scheduled_show_active"] = True
+                        state["current_request"] = None
+                    start_playlist(playlist)
                 wake_status_worker()
-            except requests.RequestException:
+            except Exception as exc:  # noqa: BLE001 - the later shows must still start
+                logger.warning("Scheduled show '%s' could not be started: %s", playlist, exc)
                 mark_note("note.scheduledFailed")
             update_next_show()
         time.sleep(1)
@@ -3136,6 +3284,8 @@ def api_show():
     locks = compute_locks(info.get("last_status", {}), info.get("queue", []), info.get("current_request"))
     if locks.get("disableShowButtons"):
         return jsonify({"ok": False, "message": locks.get("reason") or t("show.startFailed")}), 409
+    if show_is_playing():
+        return jsonify({"ok": False, "message": t("locks.showRunning")}), 409
     too_late = ends_too_late(playlist_seconds(playlist))
     if too_late:
         return jsonify({
@@ -3167,14 +3317,16 @@ def api_show():
         extra_data={"playlist": playlist, "playlist_type": kind}
     )
     
-    with state_lock:
-        state["scheduled_show_active"] = False
     try:
-        stop_effects_and_blackout()
-        start_playlist(playlist)
+        with playback_start("show", playlist):
+            with state_lock:
+                state["scheduled_show_active"] = False
+            start_playlist(playlist)
         mark_note("note.playlistStarted", playlist=playlist)
         wake_status_worker()
         return jsonify({"ok": True, "message": t("show.started", playlist=playlist)})
+    except ShowHasPriority:
+        return jsonify({"ok": False, "message": t("locks.showRunning")}), 409
     except requests.RequestException as exc:
         logger.warning("Playlist '%s' could not be started: %s", playlist, exc)
         return jsonify({"ok": False, "message": t("show.startFailed")}), 502
@@ -3431,6 +3583,7 @@ def api_requests():
             and not state.get("scheduled_show_active", False)
             and not state.get("wish_starting")
             and state.get("current_request") is None
+            and state.get("playback") is None
             and not state.get("event_random_active")
             and not state.get("event_random_starting")
         )
@@ -3460,10 +3613,11 @@ def api_requests():
             start_request_song(entry)
             with state_lock:
                 state["current_request"] = entry
-                state["wish_started_at"] = time.monotonic()
             wake_status_worker()
+        except ShowHasPriority:
+            pass  # it stays in the queue until the show is over
         except requests.RequestException as exc:
-            logger.warning("Wish could not be started: %s", exc)
+            wish_start_failed(entry, exc)
             return jsonify({"ok": False, "message": t("wish.startFailed")}), 502
         finally:
             with state_lock:
@@ -3487,6 +3641,7 @@ def set_control(enabled: bool) -> bool:
         state["current_request"] = None
         state["scheduled_show_active"] = False
         state["event_random_active"] = False
+        state["playback"] = None
         state["background_owed"] = False
         state["volume_phase"] = None
         state["volume_song"] = None
