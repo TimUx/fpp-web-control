@@ -46,6 +46,18 @@ jobs:
       - name: Import Flask application
         run: python -c "import app; assert app.app is not None"
 
+  installer:
+    name: Installer script
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # SC1111: the German texts use typographic quotes on purpose
+      - name: Check install.sh
+        run: bash -n install.sh && shellcheck --severity=warning --exclude=SC1111 install.sh
+
   docker:
     name: Docker build
     runs-on: ubuntu-latest

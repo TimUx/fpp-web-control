@@ -318,7 +318,7 @@ Das Backend ist an der Wiedergabe nicht beteiligt. Der Reverse Proxy reicht die 
 
 - **Start:** `gunicorn --workers 1 --threads 8 app:app` (im Dockerfile hinterlegt). Mehr als ein Worker oder mehrere Replikas würden Warteschlange, Zeitplan und Matrix-Anzeige vervielfachen.
 - **Healthcheck:** Das Image prüft alle 30 s `/health`.
-- **Logs:** Standardausgabe, z. B. `docker compose logs -f`. Nützliche Meldungen: `FalconBeat audio available / not available`, `Daily access code on model …`, `Access code could not be shown on the matrix`.
+- **Logs:** Standardausgabe, z. B. `sudo fpp-control logs -f` oder `docker compose logs -f`. Nützliche Meldungen: `FalconBeat audio available / not available`, `Daily access code on model …`, `Access code could not be shown on the matrix`.
 - **Daten:** `data/` einbinden, sonst gehen Statistik, Genres, Betriebsart und Code-Geheimnis mit dem Container verloren.
 - **Last:** Jeder Besucher erzeugt eine kleine JSON-Abfrage alle 4–10 s. Zum FPP gehen unabhängig von der Besucherzahl nur die Abfragen der Hintergrund-Threads.
 

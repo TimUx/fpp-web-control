@@ -45,6 +45,8 @@ Besucher stehen vor deinem Haus und nutzen die **mobilen Daten** ihres Handys, n
 | **C: Tailscale Funnel** | nein | nein (`*.ts.net`-Adresse) | ✅ ja | sehr gering | Ausprobieren, kleine Shows |
 | **D: VPS als Relais** | nein | ja | ✅ ja | hoch | wer schon einen Server betreibt |
 
+Die [geführte Installation](installation.de.md) richtet Weg A (mit Docker) und Weg B mit Caddy für dich ein; nachträglich geht das mit `sudo fpp-control network`.
+
 Im Zweifel: **Weg A**. Er braucht keine offenen Ports am Router und funktioniert auch, wenn dein Anbieter dir keine öffentliche IPv4-Adresse gibt.
 
 ---
@@ -240,7 +242,7 @@ Mit Cloudflare Tunnel den Public Hostname auf einen Caddy-Container zeigen lasse
 - [ ] **Zugangsschutz** ist an: `ACCESS_CODE` oder der Tagescode an der Matrix (`CODE_MATRIX_MODEL`). Nach 6 falschen Codes muss ein Besucher 10 Minuten warten.
 - [ ] **Der Proxy setzt `X-Forwarded-For`** (Caddy, Traefik, nginx mit `proxy_add_x_forwarded_for`, Cloudflare). Sonst sehen für die App alle Besucher wie eine Adresse aus.
 - [ ] **Großzügiges Rate-Limit**, falls du eines setzt: Während einer Show fragt jeder Besucher etwa alle 4 Sekunden ab, und im Mobilfunk teilen sich viele Besucher eine IP. Bewährt: etwa 1.200 Anfragen pro Minute und IP mit 300 als Burst.
-- [ ] **Updates:** App-Image, Proxy und Router-Firmware aktuell halten (`docker compose pull && docker compose up -d`).
+- [ ] **Updates:** App-Image, Proxy und Router-Firmware aktuell halten (`sudo fpp-control update`, von Hand `docker compose pull && docker compose up -d`).
 - [ ] **Geheimnisse** (Zugangscode, Tokens) in `.env` oder Docker Secrets, nie in einem öffentlichen Repository.
 - [ ] **Optional härten:** Geoblocking für Länder ohne erwartete Besucher, [CrowdSec](https://www.crowdsec.net/) oder fail2ban vor dem Proxy, ein eigenes Netz/VLAN für die Show-Geräte.
 - [ ] **Außerhalb der Saison** den Tunnel/Proxy einfach stoppen oder `FPP_SHOW_START_DATE`/`FPP_SHOW_END_DATE` setzen – außerhalb der Saison sind die Knöpfe ohnehin gesperrt.

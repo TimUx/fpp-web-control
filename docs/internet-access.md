@@ -45,6 +45,8 @@ Visitors stand in front of your house and use their **phone's mobile data**, not
 | **C: Tailscale Funnel** | none | no (`*.ts.net` address) | ✅ yes | very low | trying it out, small shows |
 | **D: VPS relay** | none | yes | ✅ yes | high | people who already run a server |
 
+The [guided installation](installation.md) sets up A (with Docker) and B with Caddy for you; later you can do so with `sudo fpp-control network`.
+
 If you are unsure: **use A**. It needs no open ports on your router and also works when your provider doesn't give you a public IPv4 address.
 
 ---
@@ -240,7 +242,7 @@ With a Cloudflare Tunnel, point the tunnel's public hostname at a Caddy containe
 - [ ] **Access protection** is on: `ACCESS_CODE` or the daily code on the matrix (`CODE_MATRIX_MODEL`). After 6 wrong codes a visitor has to wait 10 minutes.
 - [ ] **The proxy sets `X-Forwarded-For`** (Caddy, Traefik, nginx `proxy_add_x_forwarded_for`, Cloudflare). Otherwise all visitors look like one address to the app.
 - [ ] **A generous rate limit**, if you set one: during a show every visitor polls about every 4 seconds, and on mobile networks many visitors share one IP. Something like 1,200 requests per minute per IP with a burst of 300 works well.
-- [ ] **Updates:** keep the app image, the proxy and the router firmware up to date (`docker compose pull && docker compose up -d`).
+- [ ] **Updates:** keep the app image, the proxy and the router firmware up to date (`sudo fpp-control update`, by hand `docker compose pull && docker compose up -d`).
 - [ ] **Secrets** (access code, tokens) in `.env` or Docker secrets, never in a public repository.
 - [ ] **Optional hardening:** geo-blocking of countries you don't expect visitors from, [CrowdSec](https://www.crowdsec.net/) or fail2ban in front of the proxy, a separate network/VLAN for the show devices.
 - [ ] **Outside the season** you can simply stop the tunnel/proxy, or set `FPP_SHOW_START_DATE`/`FPP_SHOW_END_DATE` – the buttons are locked outside the season anyway.

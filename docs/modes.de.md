@@ -17,6 +17,8 @@ Alle drei werden über Adressen mit einem geheimen Token geschaltet. Sind mehrer
 | `CONTROL_TOKEN` | `controlToken` | Geheimnis für `/api/control` (auch als `CONTROL_TOKEN_FILE`) | leer (abgeschaltet) |
 | `TEST_MODE_MINUTES` | `testModeMinutes` | Dauer des Testmodus in Minuten (1–720) | `60` |
 
+Mit der [geführten Installation](installation.de.md) setzt `sudo fpp-control set CONTROL_TOKEN neu` ein zufälliges Geheimnis, und `sudo fpp-control links` zeigt alle Adressen fertig zum Kopieren.
+
 Die Einstellungen des Veranstaltungsmodus stehen in [seinem Abschnitt](#-veranstaltungsmodus).
 
 ---
