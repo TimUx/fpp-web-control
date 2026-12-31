@@ -47,6 +47,7 @@
   "clientStatusPollMs": 10000,
   "fppPollIntervalMs": 15000,
   "accessCode": "",
+  "trustedProxies": "private",
   "codeMatrixModel": "",
   "codeMatrixDigits": 3,
   "codeMatrixColor": "#FFFFFF",

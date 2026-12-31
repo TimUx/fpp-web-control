@@ -43,8 +43,24 @@ jobs:
       - name: Check Python syntax
         run: python -m compileall app.py code_matrix.py genres.py
 
+      - name: Unit tests
+        run: python -m unittest discover -s tests -t . -v
+
       - name: Import Flask application
         run: python -c "import app; assert app.app is not None"
+
+  javascript:
+    name: JavaScript checks
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Syntax and unit tests
+        run: |
+          for file in app.js falconbeat-audio.js static/js/*.js; do node --check "$file"; done
+          node --test tests/search.test.js
 
   installer:
     name: Installer script

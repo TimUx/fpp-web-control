@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import html
+import ipaddress
 import json
 import logging
 import os
@@ -13,7 +14,7 @@ from datetime import datetime as dt_datetime
 from datetime import timedelta as dt_timedelta
 from datetime import time as dt_time
 from pathlib import Path
-from typing import Callable, Any, Dict, Iterator, List, Optional
+from typing import Callable, Any, Dict, Iterator, List, Optional, Tuple
 
 import requests
 from flask import Flask, Response, jsonify, redirect, request, send_from_directory, g
@@ -37,8 +38,13 @@ def _parse_bool(value: Any, default: bool = False) -> bool:
     return str(value).strip().lower() in ["true", "1", "yes", "on"]
 
 
+def _runtime_config_path() -> Path:
+    """config/config.json next to this file (in the container /app/config/config.json)."""
+    return Path(os.getenv("APP_CONFIG_PATH") or Path(__file__).resolve().parent / "config" / "config.json")
+
+
 def _load_runtime_config() -> Dict[str, Any]:
-    config_path = Path(os.getenv("APP_CONFIG_PATH", "/app/config/config.json"))
+    config_path = _runtime_config_path()
     if not config_path.exists():
         return {}
     try:
@@ -995,7 +1001,15 @@ def _parse_show_schedule(raw: Any) -> List[Any]:
     return sorted(schedule, key=lambda entry: entry[0])
 
 
-SHOW_SCHEDULE = _parse_show_schedule(SHOW_SCHEDULE_RAW) or _parse_show_schedule(DEFAULT_SHOW_SCHEDULE)
+
+def _default_show_schedule() -> List[Any]:
+    """The default times, without those of a button that is not configured
+    (its alias would be taken for the name of an FPP playlist)."""
+    entries = [part for part in DEFAULT_SHOW_SCHEDULE.split(",") if part.split("=", 1)[1] in SHOWS_BY_ID]
+    return _parse_show_schedule(",".join(entries))
+
+
+SHOW_SCHEDULE = _parse_show_schedule(SHOW_SCHEDULE_RAW) or _default_show_schedule()
 
 
 def _parse_volume(raw: str) -> Optional[int]:
@@ -1208,38 +1222,86 @@ def _access_code_matches(provided: Any) -> bool:
 
 
 _access_failures_lock = threading.Lock()
-_access_failures: Dict[str, List[float]] = {}
+# Per client: when it sent which wrong code (as a hash).
+_access_failures: Dict[str, List[Tuple[float, bytes]]] = {}
+
+
+# Where a reverse proxy usually sits: this machine, the home or Docker
+# network, a VPN (Tailscale). Never an address on the internet.
+_PRIVATE_NETWORKS = (
+    "127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "100.64.0.0/10",
+    "::1/128", "fc00::/7", "fe80::/10",
+)
+
+
+def _parse_trusted_proxies(raw: Any) -> List[Any]:
+    """Networks whose X-Forwarded-For counts: addresses or networks separated
+    by commas, "private" (see above) or "none"."""
+    parts = raw if isinstance(raw, (list, tuple)) else str(raw or "").split(",")
+    networks: List[Any] = []
+    for part in (str(p).strip().lower() for p in parts):
+        if not part or part == "none":
+            continue
+        for network in (_PRIVATE_NETWORKS if part == "private" else (part,)):
+            try:
+                networks.append(ipaddress.ip_network(network, strict=False))
+            except ValueError:
+                logger.warning("Ignoring invalid entry in TRUSTED_PROXIES: %r", part)
+    return networks
+
+
+TRUSTED_PROXIES = _parse_trusted_proxies(_cfg("trustedProxies", "TRUSTED_PROXIES", "") or "private")
+
+
+def _parse_address(text: Any) -> Optional[Any]:
+    """An IP address, also with a port ("1.2.3.4:567", "[::1]:567"); None if it is none."""
+    text = str(text or "").strip()
+    for candidate in (text, re.sub(r"^\[([^\]]*)\](:\d+)?$", r"\1", text), re.sub(r"^([\d.]+):\d+$", r"\1", text)):
+        try:
+            address = ipaddress.ip_address(candidate)
+        except ValueError:
+            continue
+        return getattr(address, "ipv4_mapped", None) or address
+    return None
 
 
 def _client_id() -> str:
-    """Address of the client. Behind a reverse proxy the last X-Forwarded-For
-    entry is the one the proxy added itself, so it cannot be spoofed."""
-    forwarded = request.headers.get("X-Forwarded-For", "")
-    if forwarded:
-        return forwarded.split(",")[-1].strip()
-    return request.remote_addr or "unknown"
+    """Address of the client. Behind a trusted reverse proxy that is the last
+    X-Forwarded-For entry, the one the proxy added itself. From anybody else
+    the header is ignored: the client could write anything into it."""
+    peer = _parse_address(request.remote_addr)
+    if peer is not None and any(peer in network for network in TRUSTED_PROXIES):
+        forwarded = _parse_address(request.headers.get("X-Forwarded-For", "").split(",")[-1])
+        if forwarded is not None:
+            return str(forwarded)
+    return str(peer) if peer is not None else (request.remote_addr or "unknown")
 
 
 def _access_lockout_remaining(client: str) -> int:
     """Seconds this client still has to wait after too many wrong codes."""
     now = time.monotonic()
     with _access_failures_lock:
-        recent = [t for t in _access_failures.get(client, []) if now - t < ACCESS_LOCKOUT_SECONDS]
+        recent = [f for f in _access_failures.get(client, []) if now - f[0] < ACCESS_LOCKOUT_SECONDS]
         if recent:
             _access_failures[client] = recent
         else:
             _access_failures.pop(client, None)
         if len(recent) >= ACCESS_MAX_FAILURES:
-            return int(ACCESS_LOCKOUT_SECONDS - (now - recent[0])) + 1
+            return int(ACCESS_LOCKOUT_SECONDS - (now - recent[0][0])) + 1
     return 0
 
 
-def _register_access_failure(client: str) -> None:
+def _register_access_failure(client: str, code: Any) -> None:
+    """Count a wrong code. The same one again is no further guess: after the
+    daily change many phones behind one address still send yesterday's code."""
     now = time.monotonic()
+    digest = hashlib.sha256(str(code).strip().encode("utf-8", "replace")).digest()
     with _access_failures_lock:
         if len(_access_failures) > 5000:  # bound memory under a flood
             _access_failures.clear()
-        _access_failures.setdefault(client, []).append(now)
+        failures = _access_failures.setdefault(client, [])
+        if all(known != digest for _, known in failures):
+            failures.append((now, digest))
 
 
 def enforce_access_code(payload: Optional[Dict[str, Any]] = None):
@@ -1271,7 +1333,7 @@ def enforce_access_code(payload: Optional[Dict[str, Any]] = None):
         return None
 
     if provided_code:
-        _register_access_failure(client)
+        _register_access_failure(client, provided_code)
     return jsonify({"ok": False, "message": t("access.required")}), 403
 
 
@@ -1525,24 +1587,44 @@ START_PLAYLIST_TIMEOUT = (3, 30)
 START_VERIFY_SECONDS = 12
 
 
-def playlist_is_running(name: str) -> bool:
-    """True if FPP reports this playlist as playing (False if it can't be asked)."""
+def playlist_is_running(name: str) -> Optional[bool]:
+    """Does FPP report this playlist as playing? None = something plays, but
+    FPP names no playlist (between two entries). False if it can't be asked."""
     try:
         status = fetch_fpp_status()
     except Exception:  # noqa: BLE001 - status unavailable counts as "not seen"
         return False
-    return bool(status.get("is_running")) and status.get("playlist_name") == normalize(name)
+    if not status.get("is_running"):
+        return False
+    if not status.get("playlist_name"):
+        return None
+    return status.get("playlist_name") == normalize(name)
 
 
 def _started_anyway(name: str) -> bool:
-    """After a failed or timed-out start: did FPP start the playlist after all?"""
+    """After a failed or timed-out start: did FPP start the playlist after all?
+
+    Whatever ran before was stopped, so a playlist FPP never names is taken
+    for this one: starting it again would play it twice."""
     deadline = time.monotonic() + START_VERIFY_SECONDS
     while True:
-        if playlist_is_running(name):
+        running = playlist_is_running(name)
+        if running:
             return True
         if time.monotonic() >= deadline:
-            return False
+            return running is None
         time.sleep(1.5)
+
+
+class ManualModeActive(Exception):
+    """The operator took over: the app must not touch FPP any more."""
+
+
+def require_control() -> None:
+    """Checked right before every step of a start, which takes many seconds:
+    manual mode may have been switched on since it was decided on."""
+    if not control_enabled():
+        raise ManualModeActive()
 
 
 def start_playlist(name: str, before_start: Optional[Callable[[], None]] = None, music: bool = False) -> None:
@@ -1557,8 +1639,10 @@ def start_playlist(name: str, before_start: Optional[Callable[[], None]] = None,
     ``before_start`` runs right before FPP is told to start.
     ``music``: the audio-only music playlist of the event mode; the matrix
     keeps the background effect and the code.
+    Raises ``ManualModeActive`` if the operator takes over meanwhile.
     """
 
+    require_control()
     invalidate_status_cache()
     if music:
         set_fpp_volume(event_music_volume(), "music")
@@ -1571,6 +1655,7 @@ def start_playlist(name: str, before_start: Optional[Callable[[], None]] = None,
     playlist_slug = requests.utils.quote(name, safe="")
     errors: List[str] = []
 
+    require_control()
     if before_start is not None:
         before_start()
 
@@ -1578,6 +1663,7 @@ def start_playlist(name: str, before_start: Optional[Callable[[], None]] = None,
     try:
         url = f"{FPP_BASE_URL}/api/playlist/{playlist_slug}/start"
         send = requests.post if fpp_takes_post_starts() else requests.get
+        require_control()
         resp = send(url, timeout=START_PLAYLIST_TIMEOUT)
         resp.raise_for_status()
         return
@@ -1589,6 +1675,7 @@ def start_playlist(name: str, before_start: Optional[Callable[[], None]] = None,
         return
 
     # Fallback via command API.
+    require_control()
     try:
         resp = requests.post(
             f"{FPP_BASE_URL}/api/command",
@@ -1622,10 +1709,12 @@ def playback_start(kind: str, playlist: str, over_show: bool = False) -> Iterato
     again. If the start fails the background may come back right away.
     ``kind``: "show", "wish" or "random"; only a scheduled show may replace
     another show (``over_show``), anything else gets ``ShowHasPriority``.
+    In manual mode nothing starts: ``ManualModeActive``.
     """
     with _playback_start_lock:
         playback = {"kind": kind, "playlist": normalize(playlist), "started_at": None, "seen": False, "checked_at": 0.0}
         with state_lock:
+            require_control()
             if not over_show and show_is_playing():
                 raise ShowHasPriority()
             state["playback"] = playback
@@ -1668,6 +1757,7 @@ def stop_effects_and_blackout() -> None:
         state["background_owed"] = bool(BACKGROUND_EFFECT)
     # "Stop Now" also ends a running playlist (all /api/playlists/stop does).
     for command in ["Effects Stop", "Stop Now", "Outputs Off"]:
+        require_control()
         try:
             fpp_command(command)
         except requests.RequestException:
@@ -1708,7 +1798,7 @@ def fpp_command(command: str, *args: str) -> requests.Response:
 
 def set_fpp_volume(volume: Optional[int], phase: str, song: Optional[str] = None) -> None:
     """Set the speaker volume at FPP and remember which phase it is for."""
-    if volume is None:
+    if volume is None or not control_enabled():
         return
     try:
         # The command, not /api/system/volume: that one also rewrites FPP's
@@ -1768,7 +1858,7 @@ def stop_background_effect() -> None:
 
 def keep_background_off() -> None:
     """A show or wish plays: stop a background effect found running beside it."""
-    if not BACKGROUND_EFFECT or not background_effect_running():
+    if not BACKGROUND_EFFECT or not background_effect_running() or not control_enabled():
         return
     logger.warning("Background effect ran during a show or wish: stopped.")
     stop_background_effect()
@@ -1878,6 +1968,8 @@ def start_event_music() -> None:
     try:
         start_playlist(EVENT_MUSIC_PLAYLIST, music=True)
         logger.info("Event mode: music playlist '%s' started", EVENT_MUSIC_PLAYLIST)
+    except ManualModeActive:
+        pass
     except requests.RequestException as exc:
         _event_music_failed_at["at"] = time.monotonic()
         logger.warning("Event mode: music playlist '%s' could not be started: %s", EVENT_MUSIC_PLAYLIST, exc)
@@ -2006,9 +2098,10 @@ def wish_lead_in_entry() -> Optional[Dict[str, Any]]:
 _lead_in_seconds_cache: Dict[str, Any] = {"value": None, "at": 0.0}
 
 
-def wish_lead_in_seconds() -> float:
+def wish_lead_in_seconds(ask_fpp: bool = True) -> float:
     """How long the lead-in lasts. A sequence is asked from FPP (cached);
-    if that fails, the configured seconds or a default are assumed."""
+    if that fails, the configured seconds or a default are assumed.
+    ``ask_fpp=False``: use only what is known already, never wait for FPP."""
     entry = wish_lead_in_entry()
     if not entry:
         return 0.0
@@ -2018,6 +2111,8 @@ def wish_lead_in_seconds() -> float:
     if cached["value"] is not None and time.monotonic() - cached["at"] < 600:
         return cached["value"]
     fallback = float(WISH_LEAD_IN_SECONDS or WISH_TITLE_DEFAULT_SECONDS)
+    if not ask_fpp:
+        return fallback if cached["value"] is None else cached["value"]
     try:
         slug = requests.utils.quote(entry["sequenceName"], safe="")
         resp = requests.get(f"{FPP_BASE_URL}/api/sequence/{slug}/meta", timeout=REQUEST_TIMEOUT)
@@ -2171,6 +2266,8 @@ def _build_single_song_playlist(temp_name: str, entry: Dict[str, Any]) -> None:
 def start_request_song(entry: Dict[str, Any]) -> None:
     """Play one wish. Raises ``ShowHasPriority`` if a show got in first."""
     with playback_start("wish", "__wish_single__"):
+        # Maybe a second start (a show cut it off): its song is still to come.
+        _wish_song_started["entry"] = None
         _start_request_song(entry)
 
 
@@ -2201,7 +2298,7 @@ def _start_request_song(entry: Dict[str, Any]) -> None:
                 playlist_name,
                 before_start=(lambda: show_wish_title(entry.get("title") or "", title_seconds)) if title_seconds else None,
             )
-        except requests.RequestException:
+        except (requests.RequestException, ManualModeActive):
             cancel_wish_title()
             raise
     else:
@@ -2301,17 +2398,13 @@ def playlist_plan(playlist: str) -> Optional[List[Dict[str, Any]]]:
     for entry in entries:
         if not isinstance(entry, dict) or entry.get("enabled") in (0, "0", False):
             continue
-        try:
-            seconds = float(entry.get("duration") or 0)
-        except (TypeError, ValueError):
-            seconds = 0.0
         plan.append({
             "files": {
                 normalize(_strip_extension(entry.get(k)))
                 for k in ("sequenceName", "mediaName")
                 if entry.get(k)
             },
-            "seconds": max(0.0, seconds),
+            "seconds": _entry_seconds(entry) or 0.0,
         })
     with _title_cache_lock:
         _plan_cache[key] = {"plan": plan, "at": time.monotonic()}
@@ -2347,6 +2440,7 @@ def refresh_show_seconds(force: bool = False) -> None:
         fetch_request_songs()  # song lengths for any_wish_fits()
     except requests.RequestException:
         pass
+    wish_lead_in_seconds()  # for the waiting times in /api/state
 
 
 def show_end_deadline(now: Optional[dt_datetime] = None) -> Optional[dt_datetime]:
@@ -2409,6 +2503,8 @@ def ends_too_late(
     if not SHOW_END_CHECK or not extra_seconds or event_mode_active():
         return None
     now = now or local_now()
+    if not is_within_show_window(now):
+        return None  # test mode on another day: no show time ends today
     deadline = show_end_deadline(now)
     if deadline is None:
         return None
@@ -2416,6 +2512,11 @@ def ends_too_late(
     if end > deadline + dt_timedelta(minutes=SHOW_END_TOLERANCE_MINUTES):
         return end
     return None
+
+
+# From the visitor's tap until FPP plays: notifications, stopping the effects,
+# the start command. Playback has to end this long before a scheduled show.
+START_RESERVE_SECONDS = 15
 
 
 def cut_by_scheduled_show(
@@ -2432,7 +2533,7 @@ def cut_by_scheduled_show(
     if start is None or (is_quiet_hours(start) and not event_mode_active()):
         return None  # the scheduler skips shows in the quiet hours
     now = now or local_now()
-    return start if now + dt_timedelta(seconds=busy + seconds) > start else None
+    return start if now + dt_timedelta(seconds=busy + seconds + START_RESERVE_SECONDS) > start else None
 
 
 def any_wish_fits(now: Optional[dt_datetime] = None, busy: Optional[float] = None) -> bool:
@@ -2789,7 +2890,7 @@ def _status_round() -> bool:
                     state["event_random_active"] = True
                     recent = state.get("event_random_recent") or []
                     state["event_random_recent"] = recent + [normalize(title) for title in titles]
-            except ShowHasPriority:
+            except (ShowHasPriority, ManualModeActive):
                 pass
             except (requests.RequestException, ValueError) as exc:
                 logger.warning("Event mode: random songs could not be started: %s", exc)
@@ -2807,9 +2908,12 @@ def _status_round() -> bool:
             try:
                 start_request_song(entry_to_start)
                 with state_lock:
-                    state["current_request"] = entry_to_start
+                    if control_enabled():
+                        state["current_request"] = entry_to_start
             except ShowHasPriority:
                 pass  # it stays in the queue until the show is over
+            except ManualModeActive:
+                pass  # the queue was cleared
             except Exception as exc:  # noqa: BLE001 - e.g. an unexpected answer
                 wish_start_failed(entry_to_start, exc)
             finally:
@@ -2849,6 +2953,10 @@ def scheduler_worker():
                         state["current_request"] = None
                     start_playlist(playlist)
                 wake_status_worker()
+            except ManualModeActive:
+                logger.info("Scheduled show '%s' not started: manual mode.", playlist)
+                with state_lock:
+                    state["scheduled_show_active"] = False
             except Exception as exc:  # noqa: BLE001 - the later shows must still start
                 logger.warning("Scheduled show '%s' could not be started: %s", playlist, exc)
                 mark_note("note.scheduledFailed")
@@ -2866,6 +2974,10 @@ _BUILD_FILES = (
     "config.js",
     "falconbeat-audio.js",
     "static/js/index.js",
+    "donation.html",
+    "static/js/donation.js",
+    "statistics.html",
+    "static/js/statistics.js",
     "static/icons.svg",
 ) + tuple(f"i18n/{code}.json" for code in i18n.SUPPORTED)
 CACHE_REVALIDATE = "no-cache"
@@ -3179,6 +3291,7 @@ def _public_queue(info: Dict[str, Any], device: str, now_playing: Optional[Dict[
     # During a main show only the rest of the current song is known, not the
     # rest of the show: no honest estimate possible.
     known = not (now_playing and now_playing.get("kind") == "show")
+    lead_in = wish_lead_in_seconds(ask_fpp=False)
     wait = 0
     if now_playing and now_playing.get("kind") != "music":  # music stops for a wish
         remaining = now_playing.get("secondsRemaining")
@@ -3190,8 +3303,10 @@ def _public_queue(info: Dict[str, Any], device: str, now_playing: Optional[Dict[
         if is_current:
             public["waitSeconds"] = 0
         else:
-            public["waitSeconds"] = wait if known else None
-            wait += int(entry.get("duration") or 0)
+            # The song starts after its own lead-in (only played before a media file).
+            own_lead_in = int(lead_in) if (entry.get("mediaName") or entry.get("media")) else 0
+            public["waitSeconds"] = (wait + own_lead_in if wait else 0) if known else None
+            wait += own_lead_in + int(entry.get("duration") or 0)
         result.append(public)
     return result
 
@@ -3296,7 +3411,7 @@ def api_show():
     scheduled = cut_by_scheduled_show(seconds)
     if scheduled:
         hint = (show_conflict() or {}).get("hint") or ""
-        end = local_now() + dt_timedelta(seconds=seconds or 0)
+        end = local_now() + dt_timedelta(seconds=(seconds or 0) + START_RESERVE_SECONDS)
         return jsonify({
             "ok": False,
             "message": f'{t("limit.scheduled", time=_clock(scheduled), end=_clock(end))} {hint}'.strip(),
@@ -3327,6 +3442,8 @@ def api_show():
         return jsonify({"ok": True, "message": t("show.started", playlist=playlist)})
     except ShowHasPriority:
         return jsonify({"ok": False, "message": t("locks.showRunning")}), 409
+    except ManualModeActive:
+        return jsonify({"ok": False, "message": t("locks.manual")}), 409
     except requests.RequestException as exc:
         logger.warning("Playlist '%s' could not be started: %s", playlist, exc)
         return jsonify({"ok": False, "message": t("show.startFailed")}), 502
@@ -3345,6 +3462,18 @@ def _strip_extension(filename: Any) -> str:
     return name
 
 
+def _entry_seconds(entry: Dict[str, Any]) -> Optional[float]:
+    """Length of a playlist entry in seconds; None if FPP does not tell it."""
+    for key in ("duration", "seconds", "length", "time"):
+        try:
+            seconds = float(entry.get(key) or 0)
+        except (TypeError, ValueError):
+            continue
+        if 0 < seconds < float("inf"):
+            return seconds
+    return None
+
+
 def _extract_song(entry: Dict[str, Any], idx: int) -> Dict[str, Any]:
     # Preferred: the entry's "Note" from the FPP playlist editor. Without a
     # note, fall back to the sequence (or media) file name without its ending.
@@ -3357,16 +3486,10 @@ def _extract_song(entry: Dict[str, Any], idx: int) -> Dict[str, Any]:
         or _strip_extension(entry.get("mediaName") or entry.get("media"))
         or f"Titel {idx + 1}"
     )
-    duration = entry.get("duration")
-    if duration is None:
-        duration = entry.get("seconds") or entry.get("length") or entry.get("time")
-    try:
-        duration = int(duration) if duration is not None else None
-    except (TypeError, ValueError):
-        duration = None
+    seconds = _entry_seconds(entry)
     return {
         "title": title,
-        "duration": duration,
+        "duration": int(seconds) if seconds is not None else None,
         "sequenceName": entry.get("sequenceName") or entry.get("sequence"),
         "mediaName": entry.get("mediaName") or entry.get("media"),
     }
@@ -3489,7 +3612,8 @@ def api_requests_songs():
             song["fits"] = scheduled is None and ends_too_late(seconds, now, busy) is None
             if scheduled:
                 song["tooLongBefore"] = _clock(scheduled)
-        return jsonify({"songs": songs})
+        # While genres are still looked up the page asks again a little later.
+        return jsonify({"songs": songs, "genresPending": genre_service.pending(base)})
     except requests.RequestException as exc:
         logger.warning("Wish playlist could not be loaded: %s", exc)
         return jsonify({"songs": [], "error": t("wish.listFailed")}), 502
@@ -3541,7 +3665,7 @@ def api_requests():
     seconds = wish_seconds(entry)
     scheduled = cut_by_scheduled_show(seconds, now, busy)
     if scheduled:
-        end = now + dt_timedelta(seconds=busy + (seconds or 0))
+        end = now + dt_timedelta(seconds=busy + (seconds or 0) + START_RESERVE_SECONDS)
         hint = "limit.hintShorterSong" if any_wish_fits(now, busy) else "conflict.hintNothing"
         return jsonify({
             "ok": False,
@@ -3612,10 +3736,13 @@ def api_requests():
         try:
             start_request_song(entry)
             with state_lock:
-                state["current_request"] = entry
+                if control_enabled():
+                    state["current_request"] = entry
             wake_status_worker()
         except ShowHasPriority:
             pass  # it stays in the queue until the show is over
+        except ManualModeActive:
+            return jsonify({"ok": False, "message": t("locks.manual")}), 409
         except requests.RequestException as exc:
             wish_start_failed(entry, exc)
             return jsonify({"ok": False, "message": t("wish.startFailed")}), 502
@@ -3783,7 +3910,7 @@ def _control_denied():
     if provided and hmac.compare_digest(provided.encode("utf-8"), CONTROL_TOKEN.encode("utf-8")):
         return None
     if provided:
-        _register_access_failure(client)
+        _register_access_failure(client, provided)
     return jsonify({"ok": False, "message": t("control.denied")}), 403
 
 

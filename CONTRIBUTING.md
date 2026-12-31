@@ -564,34 +564,16 @@ const fetchState = async () => {
 
 ### Automatisierte Tests
 
-Aktuell: **Keine Unit-Tests** (Future Work)
+Die CI führt sie bei jedem Pull Request aus, lokal so:
 
-Geplant:
-- `pytest` für Python Backend
-- Jest für JavaScript Frontend
-
-**Falls du Tests hinzufügen möchtest:**
+```bash
+python -m unittest discover -s tests -t .
+node --test tests/search.test.js
+```
 
 Achtung: Beim Import von `app` starten die Hintergrund-Threads und sprechen den konfigurierten
-FPP an. Tests sollten deshalb `FPP_BASE_URL` auf einen Mock setzen oder den Vorschau-Modus nutzen.
-
-```python
-# tests/test_api.py
-import pytest
-from app import app
-
-@pytest.fixture
-def client():
-    app.config['TESTING'] = True
-    with app.test_client() as client:
-        yield client
-
-def test_api_state(client):
-    response = client.get('/api/state')
-    assert response.status_code == 200
-    data = response.get_json()
-    assert 'queue' in data
-```
+FPP an. Tests importieren die App deshalb immer über `tests/helpers.py`: Das hält die Threads an
+und stellt eine Adresse ein, an der kein FPP antwortet.
 
 ---
 

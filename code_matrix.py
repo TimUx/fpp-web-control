@@ -110,7 +110,7 @@ NATIVE_FONT_FILL = 0.96   # font points per matrix row: capitals plus descenders
 
 
 class NativeTextUnsupported(Exception):
-    """FPP has no overlay text effect (or rejected the command)."""
+    """FPP cannot draw the text: no such effect, or it has the wiring wrong."""
 
 
 def native_font_size(height: int) -> int:
@@ -513,10 +513,16 @@ class CodeMatrix:
         the model back after ``seconds`` at the latest. Blocks; returns the
         speed in pixels per second. ``on_started`` is called once it runs.
 
-        Raises ``NativeTextUnsupported`` if FPP does not know the effect.
+        Raises ``NativeTextUnsupported`` if FPP does not know the effect or
+        describes the matrix differently from the configured wiring.
         """
         info = self.model_info()
         real, fpp = self._wirings()
+        if (real.width, real.height) != (fpp.width, fpp.height) or build_node_map(real) != build_node_map(fpp):
+            # FPP draws in its own picture of the model: the text would come
+            # out mis-sized and scrambled. Only the app knows the real wiring.
+            raise NativeTextUnsupported(
+                f"the matrix is wired as {real.width}x{real.height}, FPP describes it as {fpp.width}x{fpp.height}")
         width = int(info.get("width") or fpp.width)
         height = int(info.get("height") or fpp.height)
         size = native_font_size(height)

@@ -295,7 +295,7 @@ Die Knöpfe heißen in dieser Reihenfolge `playlist1`, `playlist2`, …; diese N
 | `FPP_WISH_LEAD_IN_SECONDS` | `wishLeadInSeconds` | Pause in Sekunden vor jedem Wunschlied, falls keine Vorspann-Sequenz gesetzt ist (höchstens 60), `0` = aus | `0` |
 | `FPP_WISH_TITLE_ON_MATRIX` | `wishTitleOnMatrix` | Titel des Wunschs während des Vorspanns als Laufschrift an der Matrix zeigen | `false` |
 | `FPP_WISH_TITLE_COLOR` | `wishTitleColor` | Farbe der Laufschrift (`#RRGGBB`) | wie `CODE_MATRIX_COLOR` |
-| `FPP_WISH_TITLE_RENDERER` | `wishTitleRenderer` | `fpp` = der FPP zeichnet die Laufschrift selbst (flüssig); `app` = die App schickt jedes Bild (ältere FPP) | `fpp` |
+| `FPP_WISH_TITLE_RENDERER` | `wishTitleRenderer` | `fpp` = der FPP zeichnet die Laufschrift selbst (flüssig; weicht die unten eingestellte Verkabelung von der im FPP ab, zeichnet die App); `app` = die App schickt jedes Bild (ältere FPP) | `fpp` |
 | `FPP_WISH_TITLE_FONT` | `wishTitleFont` | Schrift für `fpp`, eine aus der Schriftliste des FPP | `FreeSansBold` |
 | `STATISTICS_RETENTION_DAYS` | `statisticsRetentionDays` | Statistik-Einträge nach N Tagen löschen, `0` = nie | `0` |
 | `GENRE_DETECTION` | `genreDetection` | Genre der Wunschlieder: `auto` = Note, Genre-Playlists, Tag der Musikdatei, sonst online erkennen; `tags` = ohne Online-Erkennung; `off` = kein Genre-Filter ([mehr](#genre-filter-in-der-wunschliste)) | `auto` |
@@ -349,6 +349,7 @@ Ohne Zugangsschutz kann jeder, der die Adresse kennt, Shows starten. Es gibt zwe
 | Variable | config.json | Beschreibung |
 |---|---|---|
 | `ACCESS_CODE` | `accessCode` | Fester Zugangscode (leer = aus) |
+| `TRUSTED_PROXIES` | `trustedProxies` | Reverse Proxys, deren `X-Forwarded-For` zählt: Adressen oder Netze, durch Komma getrennt, `private` (Standard: private Netze) oder `none` |
 
 ### Tagescode an der Pixel-Matrix
 
@@ -492,7 +493,7 @@ Wie du die App sicher aus dem Internet erreichbar machst (eigene Domain, DynDNS,
 
 Für den Betrieb im Internet einen Reverse Proxy mit HTTPS davorsetzen (Traefik, Caddy, nginx). Zu beachten:
 
-- **`X-Forwarded-For`** muss vom Proxy gesetzt werden. Die Sperre nach falschen Codes zählt pro Adresse und nimmt den letzten Eintrag dieses Headers.
+- **`X-Forwarded-For`** muss vom Proxy gesetzt werden. Die Sperre nach falschen Codes zählt pro Adresse und nimmt den letzten Eintrag dieses Headers. Standardmäßig zählt der Header nur, wenn die Verbindung von einer privaten Adresse kommt (dieser Rechner, Heim- oder Docker-Netz, VPN). Hat dein Proxy eine öffentliche Adresse, trage sie in `TRUSTED_PROXIES` ein. Erreichen Besucher die App ganz ohne Proxy, setze `TRUSTED_PROXIES=none`, dann kann niemand die Sperre mit einem erfundenen Header umgehen.
 - **Rate-Limit** großzügig wählen: Während einer Show fragt jeder Besucher etwa alle 4 Sekunden den Status ab, und im Mobilfunk teilen sich viele Besucher eine Adresse.
 - **Komprimierung** im Proxy einschalten.
 - **FalconBeat-Pfade** weiterreichen, falls genutzt.
@@ -601,7 +602,7 @@ Handbetrieb, Testmodus und Veranstaltungsmodus, siehe [Betriebsarten](docs/modes
 { "songs": [ { "title": "Last Christmas", "duration": 262, "sequenceName": "Last Christmas.fseq", "mediaName": "Last Christmas.mp3", "wishes": 12, "genre": "pop", "fits": true } ] }
 ```
 
-`wishes` = wie oft das Lied laut Statistik schon gewünscht wurde (für die Sortierung „Beliebt“). `genre` = Genre-Gruppe (`rock`, `pop`, `hiphop`, `electronic`, `schlager`, `classical`, `soundtrack`, `kids`, `gospel`, `folk`, `jazz`, `christmas`, `other` = nicht bekannt), `null` nur bei `GENRE_DETECTION=off`. `fits` = `false`, wenn das Lied nach dem Ende der Showzeit oder erst nach dem Beginn einer geplanten Show zu Ende wäre; bei einer geplanten Show steht deren Uhrzeit in `tooLongBefore`.
+`wishes` = wie oft das Lied laut Statistik schon gewünscht wurde (für die Sortierung „Beliebt“). `genre` = Genre-Gruppe (`rock`, `pop`, `hiphop`, `electronic`, `schlager`, `classical`, `soundtrack`, `kids`, `gospel`, `folk`, `jazz`, `christmas`, `other` = nicht bekannt), `null` nur bei `GENRE_DETECTION=off`. `fits` = `false`, wenn das Lied nach dem Ende der Showzeit oder erst nach dem Beginn einer geplanten Show zu Ende wäre; bei einer geplanten Show steht deren Uhrzeit in `tooLongBefore`. `genresPending` = `true`, solange noch Genres ermittelt werden; die Seite fragt dann alle 10 Sekunden erneut.
 
 ### `POST /api/requests`
 

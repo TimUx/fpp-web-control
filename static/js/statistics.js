@@ -380,4 +380,5 @@ async function loadStatistics() {
 }
 
 FPPApp.renderSocialFooter();
+FPPApp.watchBuild();
 loadStatistics();

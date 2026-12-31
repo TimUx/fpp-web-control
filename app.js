@@ -184,6 +184,40 @@
     if (hasAny) footer.classList.remove('hidden');
   }
 
+  // ── Outdated pages ────────────────────────────────────────────────
+  // The server names its current build with every status. A tab that was opened
+  // before an update (or restored from the browser's memory) reloads itself once.
+  var BUILD_CHECK_MS = 5 * 60 * 1000;
+  var buildMeta = document.querySelector('meta[name="app-build"]');
+  var loadedBuild = (buildMeta && buildMeta.content) || '';
+
+  function reloadIfOutdated(serverBuild) {
+    if (!serverBuild || !loadedBuild || serverBuild === loadedBuild) return false;
+    var key = 'fpp-reloaded-build:' + location.pathname;
+    try {
+      if (sessionStorage.getItem(key) === serverBuild) return false; // tried already
+      sessionStorage.setItem(key, serverBuild);
+    } catch (e) {
+      return false; // without storage a reload could repeat endlessly
+    }
+    location.reload();
+    return true;
+  }
+
+  /** For pages that don't poll the status anyway (statistics, donation). */
+  function watchBuild() {
+    function check() {
+      if (document.visibilityState === 'hidden') return;
+      fetch('/api/state')
+        .then(function (response) { return response.ok ? response.json() : {}; })
+        .then(function (data) { reloadIfOutdated(data.build); })
+        .catch(function () { /* offline: next time */ });
+    }
+    setInterval(check, BUILD_CHECK_MS);
+    document.addEventListener('visibilitychange', check);
+    global.addEventListener('pageshow', function (event) { if (event.persisted) check(); });
+  }
+
   // Installable as an app; the service worker caches nothing.
   if ('serviceWorker' in navigator && global.isSecureContext) {
     global.addEventListener('load', function () {
@@ -202,6 +236,8 @@
     createIcon: createIcon,
     setIcon: setIcon,
     deviceHeaders: deviceHeaders,
-    renderSocialFooter: renderSocialFooter
+    renderSocialFooter: renderSocialFooter,
+    reloadIfOutdated: reloadIfOutdated,
+    watchBuild: watchBuild
   };
 })(window);
