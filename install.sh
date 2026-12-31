@@ -305,6 +305,8 @@ define_settings() {
 
   G access "Zugangsschutz" "Access protection"
   S access ACCESS_CODE secret accessCode "" "Fester Zugangscode" "Fixed access code" "Leer = kein fester Code." "Empty = no fixed code."
+  S access TRUSTED_PROXIES text trustedProxies private "Vertrauenswürdige Reverse Proxys" "Trusted reverse proxies" \
+    "Deren X-Forwarded-For zählt: private = private Netze, Adressen/Netze mit Komma, none = kein Proxy." "Their X-Forwarded-For counts: private = private networks, addresses/networks with commas, none = no proxy."
   S access CODE_MATRIX_MODEL model codeMatrixModel "" "Matrix für den Tagescode" "Matrix for the daily code" \
     "Name des Pixel-Overlay-Modells im FPP, leer = aus." "Name of the pixel overlay model in FPP, empty = off."
   S access CODE_MATRIX_DIGITS int:2:6 codeMatrixDigits 3 "Ziffern des Tagescodes" "Digits of the daily code"

@@ -16,7 +16,8 @@ def parse_bool(value, default=False):
         return default
     return str(value).strip().lower() in {"true", "1", "yes", "on"}
 
-config_path = Path(os.getenv("APP_CONFIG_PATH", "/app/config/config.json"))
+# Runs in the app directory (in the container: /app)
+config_path = Path(os.getenv("APP_CONFIG_PATH") or "config/config.json")
 runtime_config = {}
 if config_path.exists():
     try:

@@ -260,23 +260,10 @@ function renderSampleState() {
   renderQueue(queue[0], queue);
 }
 
-// The server names its current build with every status. A tab that was opened
-// before an update (or restored from the browser's memory) reloads itself once,
-// but never while someone is listening to the music.
-const loadedBuild = (document.querySelector('meta[name="app-build"]') || {}).content || '';
-const reloadedBuildKey = 'fpp-reloaded-build';
-
+// An outdated tab reloads itself, but never while someone is listening to the music.
 function reloadIfOutdated(serverBuild) {
-  if (!serverBuild || !loadedBuild || serverBuild === loadedBuild) return false;
   if (audioEngine && audioEngine.getState().joined) return false;
-  try {
-    if (sessionStorage.getItem(reloadedBuildKey) === serverBuild) return false; // tried already
-    sessionStorage.setItem(reloadedBuildKey, serverBuild);
-  } catch (err) {
-    return false; // without storage a reload could repeat endlessly
-  }
-  window.location.reload();
-  return true;
+  return FPPApp.reloadIfOutdated(serverBuild);
 }
 
 async function fetchState() {
@@ -510,14 +497,16 @@ function updateRequestButtons() {
 
 // Search ignores case, accents and punctuation: "noel" finds "Noël",
 // "jingle bells" finds "Jingle Bells (Remix)", words may come in any order.
+// Letters of every script count (Cyrillic, Greek, Japanese, ...).
 function searchKey(text) {
   return String(text || '')
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/ß/g, 'ss')
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
+    .trim()
+    .normalize('NFC');
 }
 
 const titleCollator = new Intl.Collator(document.documentElement.lang || undefined, { sensitivity: 'base', numeric: true });
@@ -529,9 +518,9 @@ function sortTitle(title) {
 }
 
 function initialOf(title) {
-  const first = searchKey(sortTitle(title)).charAt(0);
+  const [first] = searchKey(sortTitle(title));
   if (!first) return '#';
-  return /[0-9]/.test(first) ? '#' : first.toUpperCase();
+  return /\p{N}/u.test(first) ? '#' : first.toUpperCase();
 }
 
 function sortedSongs(songs) {
@@ -680,7 +669,41 @@ function renderRequestList(songs, withLetters = false) {
   });
 }
 
+// The server looks genres up in the background: fetch the list again until it
+// is done, so labels and filter appear without reopening the panel.
+const genreRefreshMs = 10000;
+let genreRefreshTimer = null;
+
+function scheduleGenreRefresh(pending) {
+  clearTimeout(genreRefreshTimer);
+  if (pending) genreRefreshTimer = setTimeout(refreshGenres, genreRefreshMs);
+}
+
+async function refreshGenres() {
+  if (requestPanel.classList.contains('hidden')) return;
+  let pending = true;
+  try {
+    if (document.visibilityState !== 'hidden') {
+      const response = await fetch('/api/requests/songs');
+      if (response.ok) {
+        const data = await response.json();
+        if (requestPanel.classList.contains('hidden')) return;
+        pending = Boolean(data.genresPending);
+        const genres = new Map((data.songs || []).map((song) => [song.title, song.genre]));
+        const changed = requestSongs.filter((song) => genres.has(song.title) && genres.get(song.title) !== song.genre);
+        if (changed.length) {
+          changed.forEach((song) => { song.genre = genres.get(song.title); });
+          renderGenreFilter();
+          showRequestSongs();
+        }
+      }
+    }
+  } catch { /* offline: try again */ }
+  scheduleGenreRefresh(pending);
+}
+
 async function loadRequestSongs() {
+  scheduleGenreRefresh(false);
   requestMessage(t('request.loading'));
   requestCount.textContent = '';
   if (previewMode) {
@@ -701,6 +724,7 @@ async function loadRequestSongs() {
     requestSongs = songs;
     renderGenreFilter();
     showRequestSongs();
+    scheduleGenreRefresh(data.genresPending);
   } catch (err) {
     console.error('Song list error', err);
     requestMessage(t('request.loadFailed'));
@@ -717,6 +741,7 @@ function openRequestPanel() {
 }
 
 function closeRequestPanel() {
+  scheduleGenreRefresh(false);
   requestPanel.classList.add('hidden');
   mainButtons.classList.remove('hidden');
   document.body.classList.remove('requesting');

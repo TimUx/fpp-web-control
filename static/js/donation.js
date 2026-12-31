@@ -83,3 +83,4 @@ backHome.addEventListener('click', () => {
 });
 
 FPPApp.renderSocialFooter();
+FPPApp.watchBuild();

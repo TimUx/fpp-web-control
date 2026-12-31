@@ -9,6 +9,24 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+### Security
+- **Sperre nach falschen Codes nicht mehr umgehbar:** `X-Forwarded-For` zählt nur noch, wenn die Verbindung von einem vertrauenswürdigen Proxy kommt (neue Einstellung `TRUSTED_PROXIES`, Standard: private Netze). Bisher konnte ein direkt verbundener Besucher bei jedem Versuch eine andere Adresse vortäuschen. Wer die App ohne Proxy betreibt, setzt `TRUSTED_PROXIES=none`.
+
+### Fixed
+- **Tageswechsel des Codes sperrt niemanden mehr aus:** Derselbe falsche Code zählt pro Adresse nur einmal. Bisher reichten einige Handys mit dem Code von gestern hinter einer Mobilfunk-Adresse für die Sperre.
+- **Handbetrieb greift sofort:** Ein Start, der beim Einschalten schon lief, bricht vor dem nächsten Befehl an den FPP ab.
+- Wartezeiten in der Warteschlange enthalten die Vorspanne; nach einer Unterbrechung durch eine geplante Show stimmt die Restzeit des Wunsches wieder.
+- Shows und Wünsche müssen 15 Sekunden vor der nächsten geplanten Show zu Ende sein, weil der Start selbst Zeit braucht.
+- Die Länge einer Show wird auch erkannt, wenn der FPP sie als `seconds`, `length` oder `time` angibt.
+- Im Testmodus außerhalb der Saison gilt das Ende der Showzeit nicht mehr.
+- Mit nur einem Show-Knopf enthält der Standard-Zeitplan keine zweite, nicht vorhandene Show mehr.
+- Meldet der FPP nach einem langsamen Start keinen Playlist-Namen, wird die Playlist nicht ein zweites Mal gestartet.
+- Laufschrift: Weicht die eingestellte Verkabelung der Matrix von der im FPP ab, zeichnet die App den Titel wieder selbst.
+- Genres: Alltagswörter im Titel („The House That Built Me“) ergeben kein Genre mehr, „Weinachts-Medley“ gilt als Weihnachtslied, und Filter und Beschriftung erscheinen in der offenen Wunschliste, sobald die Erkennung fertig ist.
+- Suche in der Wunschliste findet auch Titel in anderen Schriften (z. B. Kyrillisch). Ihre Leiste bleibt auch in älteren Browsern oben stehen.
+- Statistik- und Spendenseite laden sich nach einem Update ebenfalls neu.
+- Ohne Docker wird `config/config.json` auch ohne `APP_CONFIG_PATH` gefunden.
+
 ---
 
 ## [1.18.1] - 2026-12-27

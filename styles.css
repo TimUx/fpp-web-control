@@ -96,6 +96,14 @@ body.festive > :not(.scene-decor):not(.toast-container) {
   .card { overflow: clip; }
 }
 
+/* Older browsers know no clip: let go of the overflow while the wish list is
+   open (else the toolbar would stick to the card), without the glow it hides. */
+@supports not (overflow: clip) {
+  body.requesting .card { overflow: visible; }
+  body.requesting .card::before,
+  body.requesting .card::after { display: none; }
+}
+
 .card::before,
 .card::after {
   content: "";

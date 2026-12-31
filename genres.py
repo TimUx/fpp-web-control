@@ -77,7 +77,7 @@ _RULES: List[Tuple[str, Tuple[str, ...]]] = [
     ("jazz", ("jazz", "swing", "blues", "soul", "funk", "r&b", "rhythm and blues", "motown", "big band", "crooner")),
     ("pop", ("pop", "a cappella", "acappella", "singer-songwriter", "adult contemporary", "easy listening", "ballad",
              "hits", "charts")),
-    ("christmas", ("christmas", "xmas", "weihnacht", "holiday", "carol", "noel", "advent", "winter",
+    ("christmas", ("christmas", "xmas", "weihnacht", "weinacht", "holiday", "carol", "noel", "advent", "winter",
                    "traditionell", "traditional")),
 ]
 
@@ -112,6 +112,30 @@ def pick_group(genres: Iterable[Any]) -> Optional[str]:
             elif group:
                 return group
     return "christmas" if christmas else None
+
+
+# Words that name a genre even in the middle of a title. Everyday words are left
+# out: "The House That Built Me", "Dance of the Sugar Plum Fairy", "Jingle Bell Rock".
+_TITLE_WORDS: List[Tuple[str, str]] = [
+    ("kids", r"kinderlied(er)?"),
+    ("soundtrack", r"soundtrack"),
+    ("hiphop", r"hip[ -]?hop"),
+    ("rock", r"(heavy|death|hard) ?(metal|rock)|punk ?rock|rock ?(['’]?n['’]?|and|&) ?roll"),
+    ("electronic", r"techno|dubstep|eurodance|edm|drum (and|&|n) bass"),
+    ("schlager", r"schlager|volksmusik"),
+    ("gospel", r"gospel"),
+    ("classical", r"klassik|symphon(y|ie)|sinfonie"),
+    ("folk", r"bluegrass"),
+    ("jazz", r"jazz|big ?band"),
+    ("pop", r"hits|charts|synth ?pop|k-?pop"),
+    ("christmas", r"christmas|xmas|x-mas|wei(h)?nacht\w*|carols?|noel|noël|advent\w*|winter\w*|holidays?"),
+]
+_TITLE_RULES = [(group, re.compile(rf"(?<!\w)(?:{words})(?!\w)", re.I)) for group, words in _TITLE_WORDS]
+
+
+def title_group(title: Any) -> Optional[str]:
+    """Genre from the words of a title: whole words that can hardly mean anything else."""
+    return next((group for group, rule in _TITLE_RULES if rule.search(str(title or ""))), None)
 
 
 def note_group(title: Any, artists: Iterable[Any] = ()) -> Optional[str]:
@@ -225,6 +249,7 @@ class GenreService:
         # File name (lower case) -> group, from playlists named after a genre.
         self._playlist_groups: Dict[str, str] = {}
         self._playlists_at = 0.0
+        self._playlists_read = False  # True after the first attempt
         # Files in a playlist named "Traditionell"/"Traditional": always carols.
         self._traditional_files: set = set()
         self._last_mb = 0.0
@@ -285,15 +310,23 @@ class GenreService:
         if classify(named) == "soundtrack":
             return "soundtrack"
         if re.search(r"\b(medley|potpourri)\b", named) and any(
-                word in named for word in ("weihnacht", "christmas", "xmas")):
+                word in named for word in ("weihnacht", "weinacht", "christmas", "xmas")):
             return "christmas"
         # Last hint: words of the title itself ('80's Hits Santa Style' = pop).
-        titled = pick_group([re.sub(r"[(\[][^)\]]*[)\]]", " ", str(song.get("title") or ""))])
+        titled = title_group(re.sub(r"[(\[][^)\]]*[)\]]", " ", str(song.get("title") or "")))
         candidates: List[Optional[str]] = groups + [entry.get("genre"), titled]
         for group in candidates:
             if group and group != "christmas":
                 return group
         return "christmas" if "christmas" in candidates else OTHER
+
+    def pending(self, songs: Iterable[Dict[str, Any]]) -> bool:
+        """Is the genre of one of these songs still being looked up?"""
+        if self.mode == "off":
+            return False
+        with self._lock:
+            waiting = set(self._pending)
+            return not self._playlists_read or any(song.get("mediaName") in waiting for song in songs)
 
     def request(self, songs: Iterable[Dict[str, Any]]) -> None:
         """Look up the songs whose genre is not known yet (in the background).
@@ -332,8 +365,12 @@ class GenreService:
 
     def _worker(self) -> None:
         while True:
-            if time.monotonic() - self._playlists_at > PLAYLIST_REFRESH_SECONDS:
-                self._refresh_playlists()
+            if not self._playlists_read or time.monotonic() - self._playlists_at > PLAYLIST_REFRESH_SECONDS:
+                try:
+                    self._refresh_playlists()
+                except Exception as exc:  # the lookups must go on
+                    logger.warning("Playlists could not be read for genres: %s", exc)
+                self._playlists_read = True
             while True:
                 with self._lock:
                     if not self._pending:

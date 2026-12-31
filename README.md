@@ -295,7 +295,7 @@ The buttons are numbered `playlist1`, `playlist2`, … in that order; these name
 | `FPP_WISH_LEAD_IN_SECONDS` | `wishLeadInSeconds` | Pause in seconds before every requested song if no lead-in sequence is set (at most 60), `0` = off | `0` |
 | `FPP_WISH_TITLE_ON_MATRIX` | `wishTitleOnMatrix` | Scroll the title of the request across the matrix during the lead-in | `false` |
 | `FPP_WISH_TITLE_COLOR` | `wishTitleColor` | Colour of the scrolling text (`#RRGGBB`) | like `CODE_MATRIX_COLOR` |
-| `FPP_WISH_TITLE_RENDERER` | `wishTitleRenderer` | `fpp` = FPP draws the scrolling text itself (smooth); `app` = the app sends every frame (older FPP) | `fpp` |
+| `FPP_WISH_TITLE_RENDERER` | `wishTitleRenderer` | `fpp` = FPP draws the scrolling text itself (smooth; not if wiring values below differ from FPP's, then the app draws it); `app` = the app sends every frame (older FPP) | `fpp` |
 | `FPP_WISH_TITLE_FONT` | `wishTitleFont` | Font for `fpp`, one of FPP's font list | `FreeSansBold` |
 | `STATISTICS_RETENTION_DAYS` | `statisticsRetentionDays` | Delete statistics entries after N days, `0` = never | `0` |
 | `GENRE_DETECTION` | `genreDetection` | Genre of the songs: `auto` = note, genre playlists, tag of the audio file, otherwise recognised online; `tags` = without online recognition; `off` = no genre filter ([more](#genre-filter-in-the-request-list)) | `auto` |
@@ -349,6 +349,7 @@ Without access protection, anybody who knows the address can start shows. There 
 | Variable | config.json | Description |
 |---|---|---|
 | `ACCESS_CODE` | `accessCode` | Fixed access code (empty = off) |
+| `TRUSTED_PROXIES` | `trustedProxies` | Reverse proxies whose `X-Forwarded-For` counts: addresses or networks separated by commas, `private` (default: private networks) or `none` |
 
 ### Daily code on the pixel matrix
 
@@ -492,7 +493,7 @@ How to make the app reachable from the internet safely (own domain, dynamic DNS,
 
 For use on the internet, put a reverse proxy with HTTPS in front of it (Traefik, Caddy, nginx). Keep in mind:
 
-- **`X-Forwarded-For`** must be set by the proxy. The lock after wrong codes counts per address and takes the last entry of this header.
+- **`X-Forwarded-For`** must be set by the proxy. The lock after wrong codes counts per address and takes the last entry of this header. By default the header only counts if the connection comes from a private address (this machine, home or Docker network, VPN). If your proxy has a public address, name it in `TRUSTED_PROXIES`; if visitors reach the app without any proxy, set `TRUSTED_PROXIES=none`, so nobody can get around the lock with a made-up header.
 - **Rate limit**: be generous. During a show every visitor polls the status about every 4 seconds, and on mobile networks many visitors share one address.
 - **Compression**: switch it on in the proxy.
 - **FalconBeat paths**: pass them on if you use it.
@@ -601,7 +602,7 @@ Manual, test and event mode, see [Modes](docs/modes.md). Needs `CONTROL_TOKEN`. 
 { "songs": [ { "title": "Last Christmas", "duration": 262, "sequenceName": "Last Christmas.fseq", "mediaName": "Last Christmas.mp3", "wishes": 12, "genre": "pop", "fits": true } ] }
 ```
 
-`wishes` = how often the song was wished so far according to the statistics (for the "Popular" sort). `genre` = genre group (`rock`, `pop`, `hiphop`, `electronic`, `schlager`, `classical`, `soundtrack`, `kids`, `gospel`, `folk`, `jazz`, `christmas`, `other` = not known), `null` only with `GENRE_DETECTION=off`. `fits` = `false` if the song would end after the show time or only after a scheduled show has started; for a scheduled show, `tooLongBefore` holds its time.
+`wishes` = how often the song was wished so far according to the statistics (for the "Popular" sort). `genre` = genre group (`rock`, `pop`, `hiphop`, `electronic`, `schlager`, `classical`, `soundtrack`, `kids`, `gospel`, `folk`, `jazz`, `christmas`, `other` = not known), `null` only with `GENRE_DETECTION=off`. `fits` = `false` if the song would end after the show time or only after a scheduled show has started; for a scheduled show, `tooLongBefore` holds its time. `genresPending` = `true` while genres are still being looked up; the page then asks again every 10 seconds.
 
 ### `POST /api/requests`
 
