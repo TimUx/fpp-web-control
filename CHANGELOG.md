@@ -9,6 +9,10 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/lang/d
 
 ## [Unreleased]
 
+---
+
+## [1.18.2] - 2027-01-02
+
 ### Security
 - **Sperre nach falschen Codes nicht mehr umgehbar:** `X-Forwarded-For` zählt nur noch, wenn die Verbindung von einem vertrauenswürdigen Proxy kommt (neue Einstellung `TRUSTED_PROXIES`, Standard: private Netze). Bisher konnte ein direkt verbundener Besucher bei jedem Versuch eine andere Adresse vortäuschen. Wer die App ohne Proxy betreibt, setzt `TRUSTED_PROXIES=none`.
 
